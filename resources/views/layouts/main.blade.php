@@ -1,3 +1,11 @@
+@php
+    $themePalettes = config('themes.palettes', []);
+    $defaultThemeKey = config('themes.default_key', 'default');
+    $userThemeKey = Auth::check() ? (Auth::user()->sidebar_theme ?: $defaultThemeKey) : $defaultThemeKey;
+    $activeThemeKey = isset($themePalettes[$userThemeKey]) ? $userThemeKey : $defaultThemeKey;
+    $activeTheme = $themePalettes[$activeThemeKey] ?? ($themePalettes[$defaultThemeKey] ?? []);
+    $isDefaultTheme = $activeThemeKey === 'default';
+@endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -11,6 +19,22 @@
     @yield('styles')
 
     <style>
+        :root {
+            --crm-theme-accent: {{ $isDefaultTheme ? '#C8102E' : ($activeTheme['accent'] ?? '#C8102E') }};
+            --crm-sidebar-bg: {{ $activeTheme['sidebar_bg'] ?? '#ffffff' }};
+            --crm-sidebar-text: {{ $activeTheme['sidebar_text'] ?? '#555555' }};
+            --crm-sidebar-icon: {{ $activeTheme['sidebar_icon'] ?? '#555555' }};
+            --crm-sidebar-hover-bg: {{ $isDefaultTheme ? '#fdf6f6' : ($activeTheme['sidebar_hover_bg'] ?? '#fdf6f6') }};
+            --crm-sidebar-hover-text: {{ $isDefaultTheme ? '#C8102E' : ($activeTheme['sidebar_hover_text'] ?? '#C8102E') }};
+            --crm-sidebar-active-bg: {{ $isDefaultTheme ? '#fce8eb' : ($activeTheme['sidebar_active_bg'] ?? '#fce8eb') }};
+            --crm-sidebar-active-text: {{ $isDefaultTheme ? '#C8102E' : ($activeTheme['sidebar_active_text'] ?? '#C8102E') }};
+            --crm-sidebar-active-bar: {{ $isDefaultTheme ? '#C8102E' : ($activeTheme['sidebar_active_bar'] ?? '#C8102E') }};
+            --crm-sidebar-border: {{ $activeTheme['sidebar_border'] ?? '#eeeeee' }};
+            --crm-submenu-bg: {{ $activeTheme['submenu_bg'] ?? '#f8f9fa' }};
+            --crm-submenu-text: {{ $activeTheme['submenu_text'] ?? '#666666' }};
+            --crm-header-line: {{ $isDefaultTheme ? 'linear-gradient(90deg, #C8102E, #E8192E)' : ($activeTheme['header_line'] ?? 'linear-gradient(90deg, #C8102E, #E8192E)') }};
+        }
+
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             background-color: #f0f4f8;
@@ -56,15 +80,15 @@
         #sidebar {
             min-width: 250px;
             max-width: 250px;
-            background: #ffffff;
-            color: #333;
+            background: var(--crm-sidebar-bg);
+            color: var(--crm-sidebar-text);
             transition: all 0.3s;
             box-shadow: 2px 0 10px rgba(0,0,0,0.05);
             min-height: 100vh;
         }
         #sidebar .sidebar-header {
             padding: 16px 15px;
-            background: #ffffff;
+            background: transparent;
             position: relative;
         }
         #sidebar .sidebar-header::after {
@@ -72,7 +96,29 @@
             position: absolute;
             bottom: 0; left: 0; right: 0;
             height: 2px;
-            background: linear-gradient(90deg, #C8102E, #E8192E);
+            background: var(--crm-header-line);
+        }
+        body.sidebar-theme-dark #sidebar .sidebar-logo-img {
+            background: #ffffff;
+            padding: 6px 10px;
+            border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+        }
+        body.sidebar-theme-dark #sidebar .sidebar-brand-name {
+            color: #ffffff;
+        }
+        body.sidebar-theme-dark #sidebar .sidebar-brand-name span {
+            color: rgba(255, 255, 255, 0.85);
+        }
+        body.sidebar-theme-dark #sidebar ul.border-top {
+            border-top-color: var(--crm-sidebar-border) !important;
+        }
+        body.sidebar-theme-dark #sidebar ul.border-top li form button {
+            color: var(--crm-sidebar-text) !important;
+        }
+        body.sidebar-theme-dark #sidebar ul.border-top li form button:hover {
+            color: var(--crm-sidebar-hover-text) !important;
+            background: var(--crm-sidebar-hover-bg) !important;
         }
         .sidebar-hd-inner {
             display: flex;
@@ -105,7 +151,7 @@
         }
         #sidebar ul.components {
             padding: 20px 0;
-            border-bottom: 1px solid #eee;
+            border-bottom: 1px solid var(--crm-sidebar-border);
         }
         #sidebar ul p {
             color: #aaa;
@@ -115,7 +161,7 @@
             padding: 15px 25px;
             font-size: 1.1em;
             display: block;
-            color: #555;
+            color: var(--crm-sidebar-text);
             display: flex;
             align-items: center;
             text-decoration: none;
@@ -125,35 +171,42 @@
             margin-right: 15px;
             width: 20px;
             text-align: center;
+            color: var(--crm-sidebar-icon);
         }
         #sidebar ul li a:hover {
-            color: #C8102E;
-            background: #fdf6f6;
+            color: var(--crm-sidebar-hover-text);
+            background: var(--crm-sidebar-hover-bg);
+        }
+        #sidebar ul li a:hover i {
+            color: var(--crm-sidebar-hover-text);
         }
         #sidebar ul li.active > a {
-            color: #C8102E;
-            background: #fce8eb;
-            border-right: 4px solid #C8102E;
+            color: var(--crm-sidebar-active-text);
+            background: var(--crm-sidebar-active-bg);
+            border-right: 4px solid var(--crm-sidebar-active-bar);
+        }
+        #sidebar ul li.active > a i {
+            color: var(--crm-sidebar-active-text);
         }
         /* Submenu Pelanggan */
         #sidebar .submenu-pelanggan {
-            background: #f8f9fa;
-            border-left: 3px solid #C8102E;
+            background: var(--crm-submenu-bg);
+            border-left: 3px solid var(--crm-sidebar-active-bar);
             margin-left: 0;
         }
         #sidebar .submenu-pelanggan li a {
             padding: 10px 20px 10px 45px;
             font-size: 0.92em;
-            color: #666;
+            color: var(--crm-submenu-text);
         }
         #sidebar .submenu-pelanggan li a:hover {
-            color: #C8102E;
-            background: #fce8eb;
+            color: var(--crm-sidebar-hover-text);
+            background: var(--crm-sidebar-active-bg);
         }
         #sidebar .submenu-pelanggan li.active > a {
-            color: #C8102E;
-            background: #fce8eb;
-            border-right: 4px solid #C8102E;
+            color: var(--crm-sidebar-active-text);
+            background: var(--crm-sidebar-active-bg);
+            border-right: 4px solid var(--crm-sidebar-active-bar);
             font-weight: 600;
         }
         #sidebar .pelanggan-toggle {
@@ -171,23 +224,23 @@
         }
         /* Submenu Approval */
         #sidebar .submenu-approval {
-            background: #f8f9fa;
-            border-left: 3px solid #C8102E;
+            background: var(--crm-submenu-bg);
+            border-left: 3px solid var(--crm-sidebar-active-bar);
             margin-left: 0;
         }
         #sidebar .submenu-approval li a {
             padding: 10px 20px 10px 45px;
             font-size: 0.92em;
-            color: #666;
+            color: var(--crm-submenu-text);
         }
         #sidebar .submenu-approval li a:hover {
-            color: #C8102E;
-            background: #fce8eb;
+            color: var(--crm-sidebar-hover-text);
+            background: var(--crm-sidebar-active-bg);
         }
         #sidebar .submenu-approval li.active > a {
-            color: #C8102E;
-            background: #fce8eb;
-            border-right: 4px solid #C8102E;
+            color: var(--crm-sidebar-active-text);
+            background: var(--crm-sidebar-active-bg);
+            border-right: 4px solid var(--crm-sidebar-active-bar);
             font-weight: 600;
         }
         #sidebar .approval-toggle {
@@ -205,23 +258,23 @@
         }
         /* Submenu Special Day */
         #sidebar .submenu-special-day {
-            background: #f8f9fa;
-            border-left: 3px solid #C8102E;
+            background: var(--crm-submenu-bg);
+            border-left: 3px solid var(--crm-sidebar-active-bar);
             margin-left: 0;
         }
         #sidebar .submenu-special-day li a {
             padding: 10px 20px 10px 45px;
             font-size: 0.92em;
-            color: #666;
+            color: var(--crm-submenu-text);
         }
         #sidebar .submenu-special-day li a:hover {
-            color: #C8102E;
-            background: #fce8eb;
+            color: var(--crm-sidebar-hover-text);
+            background: var(--crm-sidebar-active-bg);
         }
         #sidebar .submenu-special-day li.active > a {
-            color: #C8102E;
-            background: #fce8eb;
-            border-right: 4px solid #C8102E;
+            color: var(--crm-sidebar-active-text);
+            background: var(--crm-sidebar-active-bg);
+            border-right: 4px solid var(--crm-sidebar-active-bar);
             font-weight: 600;
         }
         #sidebar .special-day-toggle {
@@ -235,6 +288,40 @@
             transition: transform 0.3s;
         }
         #sidebar .special-day-toggle[aria-expanded="true"] .fa-chevron-down {
+            transform: rotate(180deg);
+        }
+        /* Submenu Korporasi */
+        #sidebar .submenu-korporasi {
+            background: var(--crm-submenu-bg);
+            border-left: 3px solid var(--crm-sidebar-active-bar);
+            margin-left: 0;
+        }
+        #sidebar .submenu-korporasi li a {
+            padding: 10px 20px 10px 45px;
+            font-size: 0.92em;
+            color: var(--crm-submenu-text);
+        }
+        #sidebar .submenu-korporasi li a:hover {
+            color: var(--crm-sidebar-hover-text);
+            background: var(--crm-sidebar-active-bg);
+        }
+        #sidebar .submenu-korporasi li.active > a {
+            color: var(--crm-sidebar-active-text);
+            background: var(--crm-sidebar-active-bg);
+            border-right: 4px solid var(--crm-sidebar-active-bar);
+            font-weight: 600;
+        }
+        #sidebar .korporasi-toggle {
+            cursor: pointer;
+        }
+        #sidebar .korporasi-toggle .fa-chevron-down {
+            margin-left: auto;
+            margin-right: 0;
+            width: auto;
+            font-size: 0.75em;
+            transition: transform 0.3s;
+        }
+        #sidebar .korporasi-toggle[aria-expanded="true"] .fa-chevron-down {
             transform: rotate(180deg);
         }
         #content {
@@ -649,7 +736,7 @@
         }
     </style>
 </head>
-<body>
+<body class="{{ !empty($activeTheme['is_dark']) ? 'sidebar-theme-dark' : '' }}">
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <div class="wrapper">
@@ -668,12 +755,15 @@
 
 
         <ul class="list-unstyled components">
+            @if(Auth::user()->canAccessMenu('dashboard'))
             <li class="{{ request()->routeIs('dashboard') ? 'active' : '' }}">
                 <a href="{{ route('dashboard') }}" title="Dashboard Utama">
                     <i class="fas fa-chart-line"></i> Dashboard Utama
                 </a>
             </li>
-            @if(Auth::user()->role?->name !== 'IT')
+            @endif
+
+            @if(Auth::user()->canAccessMenu('pelanggan') || Auth::user()->canAccessAnyMenu(['pelanggan.index', 'pelanggan.input', 'pelanggan.khusus', 'pelanggan.update-nik', 'pelanggan.search-by-phone']))
             @php
                 $pelangganActive = request()->routeIs('pelanggan.index')
                                 || request()->routeIs('pelanggan.show')
@@ -697,72 +787,111 @@
                     <i class="fas fa-chevron-down"></i>
                 </a>
                 <ul class="list-unstyled submenu-pelanggan collapse {{ $pelangganActive ? 'show' : '' }}" id="pelangganSubmenu">
+                    @if(Auth::user()->canAccessMenu('pelanggan.index'))
                     <li class="{{ (request()->routeIs('pelanggan.index') || request()->routeIs('pelanggan.show') || request()->routeIs('pelanggan.edit')) ? 'active' : '' }}">
                         <a href="{{ route('pelanggan.index') }}">
                             <i class="fas fa-chart-bar me-2"></i>Dashboard Pelanggan
                         </a>
                     </li>
-                    @if(in_array(Auth::user()->role?->name, ['Admin', 'Super Admin']))
+                    @endif
+                    @if(Auth::user()->canAccessMenu('pelanggan.input'))
                     <li class="{{ (request()->routeIs('pelanggan.input') || request()->routeIs('pelanggan.create')) ? 'active' : '' }}">
                         <a href="{{ route('pelanggan.input') }}">
                             <i class="fas fa-file-import me-2"></i>Input Data Pelanggan
                         </a>
                     </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('pelanggan.khusus'))
                     <li class="{{ request()->routeIs('pelanggan.khusus*') ? 'active' : '' }}">
                         <a href="{{ route('pelanggan.khusus.index') }}">
                             <i class="fas fa-star me-2"></i>Pelanggan Khusus
                         </a>
                     </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('pelanggan.update-nik'))
                     <li class="{{ request()->routeIs('pelanggan.update-nik.*') ? 'active' : '' }}">
                         <a href="{{ route('pelanggan.update-nik.index') }}">
                             <i class="fas fa-id-card me-2"></i>Update NIK
                         </a>
                     </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('pelanggan.search-by-phone'))
                     <li class="{{ request()->routeIs('pelanggan.search-by-phone.*') ? 'active' : '' }}">
                         <a href="{{ route('pelanggan.search-by-phone.index') }}">
                             <i class="fas fa-phone-square-alt me-2"></i>Search by Phone
                         </a>
                     </li>
                     @endif
-                    {{-- @if(in_array(Auth::user()->role?->name, ['Admin', 'Super Admin']))
-                    <li class="{{ request()->routeIs('pelanggan.sinkronisasi') ? 'active' : '' }}">
-                        <a href="{{ route('pelanggan.sinkronisasi') }}">
-                            <i class="fas fa-sync-alt me-2"></i>Sinkronisasi Data
-                        </a>
-                    </li>
-                    @endif --}}
                 </ul>
             </li>
             @endif
-            @if(Auth::user()->role?->name !== 'IT')
+
+            @if(Auth::user()->canAccessMenu('laporan'))
             <li class="{{ request()->routeIs('laporan.*') ? 'active' : '' }}">
                 <a href="{{ route('laporan.index') }}" title="Laporan">
                     <i class="fas fa-file-alt"></i> Laporan
                 </a>
             </li>
             @endif
-            @if(in_array(Auth::user()->role?->name, ['Admin', 'Super Admin', 'Direktur']))
+
+            @if(Auth::user()->canAccessMenu('pertumbuhan-kelas'))
             <li class="{{ request()->routeIs('pertumbuhan-kelas.*') ? 'active' : '' }}">
                 <a href="{{ route('pertumbuhan-kelas.index') }}" title="Pertumbuhan Kelas">
                     <i class="fas fa-chart-line"></i> Pertumbuhan Kelas
                 </a>
             </li>
             @endif
-            @if(in_array(Auth::user()->role?->name, ['Admin', 'Super Admin', 'Direktur']))
+
+            @if(Auth::user()->canAccessMenu('evaluasi-promo'))
             <li class="{{ request()->routeIs('evaluasi-promo.*') ? 'active' : '' }}">
                 <a href="{{ route('evaluasi-promo.index') }}" title="Evaluasi Event/Promo">
                     <i class="fas fa-bullhorn"></i> Evaluasi Event/Promo
                 </a>
             </li>
             @endif
-            @if(Auth::user()->role?->name === 'Direktur')
+
+            @if(Auth::user()->canAccessMenu('evaluasi-markom') || Auth::user()->canAccessMenu('evaluasi-promo-markom'))
+            @php
+                $markomActive = request()->routeIs('evaluasi-markom.*') || request()->routeIs('evaluasi-promo-markom.*');
+            @endphp
+            <li class="{{ $markomActive ? 'active' : '' }}">
+                <a href="#markomProgramSubmenu"
+                   data-bs-toggle="collapse"
+                   class="special-day-toggle"
+                   aria-expanded="{{ $markomActive ? 'true' : 'false' }}"
+                   aria-controls="markomProgramSubmenu"
+                   title="Evaluasi Program Markom">
+                    <i class="fas fa-bullhorn"></i> Evaluasi Program Markom
+                    <i class="fas fa-chevron-down"></i>
+                </a>
+                <ul class="list-unstyled submenu-special-day collapse {{ $markomActive ? 'show' : '' }}" id="markomProgramSubmenu">
+                    @if(Auth::user()->canAccessMenu('evaluasi-markom'))
+                    <li class="{{ request()->routeIs('evaluasi-markom.*') ? 'active' : '' }}">
+                        <a href="{{ route('evaluasi-markom.index') }}">
+                            <i class="fas fa-ticket-alt me-2"></i>Evaluasi Voucher
+                        </a>
+                    </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('evaluasi-promo-markom') || Auth::user()->canAccessMenu('evaluasi-markom'))
+                    <li class="{{ request()->routeIs('evaluasi-promo-markom.*') ? 'active' : '' }}">
+                        <a href="{{ route('evaluasi-promo-markom.index') }}">
+                            <i class="fas fa-tags me-2"></i>Evaluasi Promo Markom
+                        </a>
+                    </li>
+                    @endif
+                </ul>
+            </li>
+            @endif
+
+            @if(Auth::user()->canAccessMenu('retention'))
             <li class="{{ request()->routeIs('retention.*') ? 'active' : '' }}">
                 <a href="{{ route('retention.index') }}" title="Analisis Data">
                     <i class="fas fa-recycle"></i> Analisis Data
                 </a>
             </li>
             @endif
-            @if(in_array(Auth::user()->role?->name, ['Admin', 'Super Admin', 'Direktur']))
+
+            @if(Auth::user()->canAccessMenu('special-day') || Auth::user()->canAccessAnyMenu(['special-day.birthday', 'special-day.kunjungan-terakhir']))
             @php
                 $specialDayActive = request()->routeIs('special-day.*');
             @endphp
@@ -777,20 +906,72 @@
                     <i class="fas fa-chevron-down"></i>
                 </a>
                 <ul class="list-unstyled submenu-special-day collapse {{ $specialDayActive ? 'show' : '' }}" id="specialDaySubmenu">
+                    @if(Auth::user()->canAccessMenu('special-day.birthday'))
                     <li class="{{ request()->routeIs('special-day.birthday*') ? 'active' : '' }}">
                         <a href="{{ route('special-day.birthday') }}">
                             <i class="fas fa-birthday-cake me-2"></i>Birthday Reminder
                         </a>
                     </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('special-day.kunjungan-terakhir'))
                     <li class="{{ request()->routeIs('special-day.kunjungan-terakhir*') ? 'active' : '' }}">
                         <a href="{{ route('special-day.kunjungan-terakhir') }}">
                             <i class="fas fa-calendar-times me-2"></i>Kunjungan Terakhir
                         </a>
                     </li>
+                    @endif
                 </ul>
             </li>
             @endif
-            @if(Auth::user()->role?->name === 'Super Admin')
+
+            @if(Auth::user()->canAccessMenu('korporasi') || Auth::user()->canAccessAnyMenu(['korporasi.perusahaan', 'korporasi.import', 'korporasi.kunjungan', 'korporasi.master']))
+            @php
+                $korporasiActive = request()->routeIs('korporasi.*');
+            @endphp
+            <li class="{{ $korporasiActive ? 'active' : '' }}">
+                <a href="#korporasiSubmenu"
+                   data-bs-toggle="collapse"
+                   class="korporasi-toggle"
+                   aria-expanded="{{ $korporasiActive ? 'true' : 'false' }}"
+                   aria-controls="korporasiSubmenu"
+                   title="Pemetaan Potensi Korporasi">
+                    <i class="fas fa-building"></i> Potensi Korporasi
+                    <i class="fas fa-chevron-down"></i>
+                </a>
+                <ul class="list-unstyled submenu-korporasi collapse {{ $korporasiActive ? 'show' : '' }}" id="korporasiSubmenu">
+                    @if(Auth::user()->canAccessMenu('korporasi.perusahaan'))
+                    <li class="{{ (request()->routeIs('korporasi.perusahaan.index') || request()->routeIs('korporasi.perusahaan.show') || request()->routeIs('korporasi.perusahaan.create') || request()->routeIs('korporasi.perusahaan.edit')) ? 'active' : '' }}">
+                        <a href="{{ route('korporasi.perusahaan.index') }}">
+                            <i class="fas fa-city me-2"></i>Data Perusahaan
+                        </a>
+                    </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('korporasi.import'))
+                    <li class="{{ request()->routeIs('korporasi.perusahaan.import.*') ? 'active' : '' }}">
+                        <a href="{{ route('korporasi.perusahaan.import.page') }}">
+                            <i class="fas fa-file-excel me-2"></i>Import Excel
+                        </a>
+                    </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('korporasi.kunjungan'))
+                    <li class="{{ request()->routeIs('korporasi.kunjungan.*') ? 'active' : '' }}">
+                        <a href="{{ route('korporasi.kunjungan.index') }}">
+                            <i class="fas fa-calendar-check me-2"></i>Kunjungan Rekanan
+                        </a>
+                    </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('korporasi.master'))
+                    <li class="{{ request()->routeIs('korporasi.master.*') ? 'active' : '' }}">
+                        <a href="{{ route('korporasi.master.index') }}">
+                            <i class="fas fa-database me-2"></i>Master Data Korporasi
+                        </a>
+                    </li>
+                    @endif
+                </ul>
+            </li>
+            @endif
+
+            @if(Auth::user()->canAccessMenu('approval') || Auth::user()->canAccessAnyMenu(['approval.pelanggan-khusus', 'approval.kunjungan', 'approval.pelanggan', 'approval.naik-kelas']))
             @php
                 $approvalActive = request()->routeIs('approval.pelanggan-khusus')
                                || request()->routeIs('approval.kunjungan')
@@ -808,62 +989,149 @@
                     <i class="fas fa-chevron-down"></i>
                 </a>
                 <ul class="list-unstyled submenu-approval collapse {{ $approvalActive ? 'show' : '' }}" id="approvalSubmenu">
+                    @if(Auth::user()->canAccessMenu('approval.pelanggan-khusus'))
                     <li class="{{ request()->routeIs('approval.pelanggan-khusus') ? 'active' : '' }}">
                         <a href="{{ route('approval.pelanggan-khusus') }}">
                             <i class="fas fa-star me-2"></i>Pelanggan Khusus
                         </a>
                     </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('approval.kunjungan'))
                     <li class="{{ request()->routeIs('approval.kunjungan') ? 'active' : '' }}">
                         <a href="{{ route('approval.kunjungan') }}">
                             <i class="fas fa-calendar-check me-2"></i>Data Kunjungan
                         </a>
                     </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('approval.pelanggan'))
                     <li class="{{ request()->routeIs('approval.pelanggan') ? 'active' : '' }}">
                         <a href="{{ route('approval.pelanggan') }}">
                             <i class="fas fa-users me-2"></i>Data Pelanggan
                         </a>
                     </li>
+                    @endif
+                    @if(Auth::user()->canAccessMenu('approval.naik-kelas'))
                     <li class="{{ request()->routeIs('approval.naik-kelas') ? 'active' : '' }}">
                         <a href="{{ route('approval.naik-kelas') }}">
                             <i class="fas fa-arrow-up me-2"></i>Ubah Kelas
                         </a>
                     </li>
+                    @endif
                 </ul>
             </li>
             @endif
-            {{-- IT: hanya Manajemen User dan Log Aktivitas --}}
-            @if(Auth::user()->role?->name === 'IT')
+
+            {{-- Menu Khusus IT --}}
+            @if(Auth::user()->canAccessMenu('menu-it') || Auth::user()->canAccessAnyMenu(['it.users', 'it.cabang', 'it.activity-log', 'it.import-batch', 'it.update-pemeriksaan', 'it.update-mou', 'it.update-kolom-terbaru', 'it.hak-akses', 'it.markom-master']))
+            @if(Auth::user()->canAccessMenu('it.users'))
             <li class="{{ request()->routeIs('users*') ? 'active' : '' }}">
                 <a href="{{ route('users.index') }}" title="Manajemen User">
                     <i class="fas fa-user-cog"></i> Manajemen User
                 </a>
             </li>
+            @endif
+            @if(Auth::user()->canAccessMenu('it.hak-akses'))
+            <li class="{{ request()->routeIs('hak-akses*') ? 'active' : '' }}">
+                <a href="{{ route('hak-akses.index') }}" title="Hak Akses Management">
+                    <i class="fas fa-user-shield"></i> Hak Akses Management
+                </a>
+            </li>
+            @endif
+            @if(Auth::user()->canAccessMenu('it.cabang'))
             <li class="{{ request()->routeIs('cabang.*') ? 'active' : '' }}">
                 <a href="{{ route('cabang.index') }}" title="Manajemen Cabang">
                     <i class="fas fa-building"></i> Manajemen Cabang
                 </a>
             </li>
+            @endif
+            @if(Auth::user()->canAccessMenu('it.activity-log'))
             <li class="{{ request()->routeIs('activity-log*') ? 'active' : '' }}">
                 <a href="{{ route('activity-log.index') }}" title="Log Aktivitas">
                     <i class="fas fa-history"></i> Log Aktivitas
                 </a>
             </li>
+            @endif
+            @if(Auth::user()->canAccessMenu('it.import-batch'))
             <li class="{{ request()->routeIs('import-batch*') ? 'active' : '' }}">
                 <a href="{{ route('import-batch.index') }}" title="Riwayat Import">
                     <i class="fas fa-undo-alt"></i> Riwayat Import
                 </a>
             </li>
+            @endif
+            @if(Auth::user()->canAccessMenu('it.update-pemeriksaan'))
             <li class="{{ request()->routeIs('kunjungan.update-pemeriksaan*') ? 'active' : '' }}">
                 <a href="{{ route('kunjungan.update-pemeriksaan.index') }}" title="Update Pemeriksaan">
                     <i class="fas fa-notes-medical"></i> Update Pemeriksaan
                 </a>
             </li>
+            @endif
+            @if(Auth::user()->canAccessMenu('it.update-mou'))
             <li class="{{ request()->routeIs('kunjungan.update-mou*') ? 'active' : '' }}">
                 <a href="{{ route('kunjungan.update-mou.index') }}" title="Update MOU / Agreement">
                     <i class="fas fa-file-contract"></i> Update MOU / Agreement
                 </a>
             </li>
             @endif
+            @if(Auth::user()->canAccessMenu('it.update-kolom-terbaru'))
+            <li class="{{ request()->routeIs('kunjungan.update-kolom-terbaru*') ? 'active' : '' }}">
+                <a href="{{ route('kunjungan.update-kolom-terbaru.index') }}" title="Update Kolom Terbaru">
+                    <i class="fas fa-columns"></i> Update Kolom Terbaru
+                </a>
+            </li>
+            @endif
+            @if(Auth::user()->canAccessMenu('it.markom-master'))
+            <li class="{{ request()->routeIs('markom-master*') ? 'active' : '' }}">
+                <a href="{{ route('markom-master.index') }}" title="Master Markom">
+                    <i class="fas fa-tags"></i> Master Markom
+                </a>
+            </li>
+            @endif
+            @endif
+
+            {{-- Dynamic Custom Menus Added by IT --}}
+            @php
+                $customMenus = \App\Models\Menu::whereNull('parent_id')
+                    ->whereNotIn('code', ['dashboard', 'pelanggan', 'laporan', 'pertumbuhan-kelas', 'evaluasi-promo', 'evaluasi-markom', 'evaluasi-promo-markom', 'retention', 'special-day', 'korporasi', 'approval', 'menu-it'])
+                    ->where('is_active', true)
+                    ->with('children')
+                    ->orderBy('order_no')
+                    ->get();
+            @endphp
+            @foreach($customMenus as $cm)
+                @if(Auth::user()->canAccessMenu($cm->code) || ($cm->children->isNotEmpty() && Auth::user()->canAccessAnyMenu($cm->children->pluck('code')->toArray())))
+                    @if($cm->children->isEmpty())
+                        <li class="{{ ($cm->route_name && request()->routeIs($cm->route_name . '*')) ? 'active' : '' }}">
+                            <a href="{{ $cm->route_name && Route::has($cm->route_name) ? route($cm->route_name) : '#' }}" title="{{ $cm->name }}">
+                                <i class="{{ $cm->icon ?? 'fas fa-circle' }}"></i> {{ $cm->name }}
+                            </a>
+                        </li>
+                    @else
+                        @php
+                            $subActive = false;
+                            foreach($cm->children as $sub) {
+                                if ($sub->route_name && request()->routeIs($sub->route_name . '*')) { $subActive = true; break; }
+                            }
+                        @endphp
+                        <li class="{{ $subActive ? 'active' : '' }}">
+                            <a href="#customMenu_{{ $cm->id }}" data-bs-toggle="collapse" class="{{ $subActive ? '' : 'collapsed' }}" aria-expanded="{{ $subActive ? 'true' : 'false' }}">
+                                <i class="{{ $cm->icon ?? 'fas fa-folder' }}"></i> {{ $cm->name }}
+                                <i class="fas fa-chevron-down"></i>
+                            </a>
+                            <ul class="list-unstyled collapse {{ $subActive ? 'show' : '' }}" id="customMenu_{{ $cm->id }}">
+                                @foreach($cm->children as $sub)
+                                    @if(Auth::user()->canAccessMenu($sub->code))
+                                        <li class="{{ ($sub->route_name && request()->routeIs($sub->route_name . '*')) ? 'active' : '' }}">
+                                            <a href="{{ $sub->route_name && Route::has($sub->route_name) ? route($sub->route_name) : '#' }}">
+                                                <i class="{{ $sub->icon ?? 'fas fa-circle' }} me-2"></i>{{ $sub->name }}
+                                            </a>
+                                        </li>
+                                    @endif
+                                @endforeach
+                            </ul>
+                        </li>
+                    @endif
+                @endif
+            @endforeach
         </ul>
 
 
@@ -1082,6 +1350,7 @@
         }
         </script>
         @yield('scripts')
+        @include('partials.theme-picker', ['activeThemeKey' => $activeThemeKey, 'isGuest' => false])
 </body>
 
 </html>

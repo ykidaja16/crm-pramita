@@ -69,14 +69,28 @@ class LoginController extends Controller
 
             $request->session()->regenerate();
 
+            /** @var \App\Models\User $loggedInUser */
+            $loggedInUser = Auth::user();
+            $validThemes = array_keys(config('themes.palettes', []));
+            $pickedLoginTheme = $request->input('sidebar_theme');
+
+            if ($pickedLoginTheme && in_array($pickedLoginTheme, $validThemes, true)) {
+                $loggedInUser->sidebar_theme = $pickedLoginTheme;
+                $loggedInUser->save();
+            }
+
+            $finalTheme = ($loggedInUser->sidebar_theme && in_array($loggedInUser->sidebar_theme, $validThemes, true))
+                ? $loggedInUser->sidebar_theme
+                : config('themes.default_key', 'default');
+
             // Catat login ke database activity log
             ActivityLog::record(
                 action:      'login',
                 module:      'auth',
                 description: 'User berhasil login',
                 userId:      Auth::id(),
-                username:    Auth::user()->username,
-                role:        Auth::user()->role?->name ?? '-',
+                username:    $loggedInUser->username,
+                role:        $loggedInUser->role?->name ?? '-',
                 ipAddress:   $request->ip(),
                 userAgent:   $request->userAgent(),
             );
@@ -84,11 +98,12 @@ class LoginController extends Controller
             // Log ke file sebagai backup
             Log::info('User logged in successfully', [
                 'user_id'  => Auth::id(),
-                'username' => Auth::user()->username,
+                'username' => $loggedInUser->username,
                 'ip'       => $request->ip(),
             ]);
 
-            return redirect()->intended('/dashboard');
+            return redirect()->intended('/dashboard')
+                ->cookie('crm_sidebar_theme', $finalTheme, 60 * 24 * 365, '/', null, false, false);
         }
 
         // Increment failed attempts
@@ -120,9 +135,14 @@ class LoginController extends Controller
 
     public function logout(Request $request)
     {
-        $userId   = Auth::id();
-        $username = Auth::user()?->username ?? 'guest';
-        $role     = Auth::user()?->role?->name ?? '-';
+        $userId    = Auth::id();
+        $username  = Auth::user()?->username ?? 'guest';
+        $role      = Auth::user()?->role?->name ?? '-';
+        $userTheme = Auth::user()?->sidebar_theme;
+        $validThemes = array_keys(config('themes.palettes', []));
+        $logoutTheme = ($userTheme && in_array($userTheme, $validThemes, true))
+            ? $userTheme
+            : ($request->cookie('crm_sidebar_theme') ?: config('themes.default_key', 'default'));
 
         // Catat logout ke database SEBELUM Auth::logout()
         ActivityLog::record(
@@ -148,6 +168,7 @@ class LoginController extends Controller
             'ip'       => $request->ip(),
         ]);
 
-        return redirect('/login');
+        return redirect('/login')
+            ->cookie('crm_sidebar_theme', $logoutTheme, 60 * 24 * 365, '/', null, false, false);
     }
 }

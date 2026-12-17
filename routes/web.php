@@ -22,7 +22,12 @@ use App\Http\Controllers\SinkronisasiController;
 use App\Http\Controllers\PertumbuhanKelasController;
 use App\Http\Controllers\KunjunganPemeriksaanUpdateController;
 use App\Http\Controllers\KunjunganMouUpdateController;
+use App\Http\Controllers\KunjunganKolomTerbaruUpdateController;
 use App\Http\Controllers\EvaluasiPromoController;
+use App\Http\Controllers\Korporasi\PerusahaanController as KorporasiPerusahaanController;
+use App\Http\Controllers\Korporasi\KunjunganRekananController as KorporasiKunjunganController;
+use App\Http\Controllers\Korporasi\MasterKorporasiController;
+use App\Http\Controllers\HakAksesController;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\EnsureUserIsSuperAdmin;
 use App\Http\Middleware\EnsureUserIsIT;
@@ -126,6 +131,7 @@ Route::middleware([Authenticate::class])->group(function () {
     // ─── Profil User (semua role) ─────────────────────────────────────────────
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/theme', [ProfileController::class, 'updateTheme'])->name('profile.theme');
 
     // ─── Import / Export (PelangganImportExportController) ───────────────────
     Route::post('/import', [PelangganImportExportController::class, 'import'])
@@ -159,6 +165,26 @@ Route::middleware([Authenticate::class])->group(function () {
     Route::get('/evaluasi-promo', [\App\Http\Controllers\EvaluasiPromoController::class, 'index'])->name('evaluasi-promo.index');
     Route::get('/evaluasi-promo/export', [\App\Http\Controllers\EvaluasiPromoController::class, 'export'])->name('evaluasi-promo.export');
 
+    // Evaluasi Program Markom (Voucher)
+    Route::get('/evaluasi-markom', [\App\Http\Controllers\EvaluasiMarkomController::class, 'index'])->name('evaluasi-markom.index');
+    Route::get('/evaluasi-markom/mou-suggest', [\App\Http\Controllers\EvaluasiMarkomController::class, 'mouSuggest'])->name('evaluasi-markom.mou-suggest');
+    Route::post('/evaluasi-markom', [\App\Http\Controllers\EvaluasiMarkomController::class, 'store'])->name('evaluasi-markom.store');
+    Route::get('/evaluasi-markom/riwayat', [\App\Http\Controllers\EvaluasiMarkomController::class, 'riwayat'])->name('evaluasi-markom.riwayat');
+    Route::get('/evaluasi-markom/export-excel', [\App\Http\Controllers\EvaluasiMarkomController::class, 'exportExcel'])->name('evaluasi-markom.export-excel');
+    Route::get('/evaluasi-markom/export-pdf', [\App\Http\Controllers\EvaluasiMarkomController::class, 'exportPdf'])->name('evaluasi-markom.export-pdf');
+    Route::get('/evaluasi-markom/riwayat/{id}', [\App\Http\Controllers\EvaluasiMarkomController::class, 'show'])->whereNumber('id')->name('evaluasi-markom.show');
+    Route::delete('/evaluasi-markom/riwayat/{id}', [\App\Http\Controllers\EvaluasiMarkomController::class, 'destroy'])->whereNumber('id')->name('evaluasi-markom.destroy');
+
+    // Evaluasi Promo Markom
+    Route::get('/evaluasi-promo-markom', [\App\Http\Controllers\EvaluasiPromoMarkomController::class, 'index'])->name('evaluasi-promo-markom.index');
+    Route::get('/evaluasi-promo-markom/mou-suggest', [\App\Http\Controllers\EvaluasiPromoMarkomController::class, 'mouSuggest'])->name('evaluasi-promo-markom.mou-suggest');
+    Route::post('/evaluasi-promo-markom', [\App\Http\Controllers\EvaluasiPromoMarkomController::class, 'store'])->name('evaluasi-promo-markom.store');
+    Route::get('/evaluasi-promo-markom/riwayat', [\App\Http\Controllers\EvaluasiPromoMarkomController::class, 'riwayat'])->name('evaluasi-promo-markom.riwayat');
+    Route::get('/evaluasi-promo-markom/export-excel', [\App\Http\Controllers\EvaluasiPromoMarkomController::class, 'exportExcel'])->name('evaluasi-promo-markom.export-excel');
+    Route::get('/evaluasi-promo-markom/export-pdf', [\App\Http\Controllers\EvaluasiPromoMarkomController::class, 'exportPdf'])->name('evaluasi-promo-markom.export-pdf');
+    Route::get('/evaluasi-promo-markom/riwayat/{id}', [\App\Http\Controllers\EvaluasiPromoMarkomController::class, 'show'])->whereNumber('id')->name('evaluasi-promo-markom.show');
+    Route::delete('/evaluasi-promo-markom/riwayat/{id}', [\App\Http\Controllers\EvaluasiPromoMarkomController::class, 'destroy'])->whereNumber('id')->name('evaluasi-promo-markom.destroy');
+
     // ─── Retention Customer (Direktur only) ──────────────────────────────────
     Route::middleware(['direktur'])->group(function () {
         Route::get('/retention', [RetentionController::class, 'index'])->name('retention.index');
@@ -174,6 +200,48 @@ Route::middleware([Authenticate::class])->group(function () {
     Route::get('/pelanggan/search-by-phone/template', [SearchByPhoneController::class, 'downloadTemplate'])->name('pelanggan.search-by-phone.template');
     Route::get('/pelanggan/search-by-phone/export-found', [SearchByPhoneController::class, 'exportFound'])->name('pelanggan.search-by-phone.export-found');
     Route::get('/pelanggan/search-by-phone/export-not-found', [SearchByPhoneController::class, 'exportNotFound'])->name('pelanggan.search-by-phone.export-not-found');
+
+    // ─── Pemetaan Potensi Korporasi (Non-IT) ──────────────────────────────────
+    Route::prefix('korporasi')->name('korporasi.')->middleware(['not_it'])->group(function () {
+        // Data Perusahaan Rekanan
+        Route::get('/perusahaan', [KorporasiPerusahaanController::class, 'index'])->name('perusahaan.index');
+        Route::get('/perusahaan/create', [KorporasiPerusahaanController::class, 'create'])->name('perusahaan.create');
+        Route::post('/perusahaan', [KorporasiPerusahaanController::class, 'store'])->name('perusahaan.store');
+        Route::get('/perusahaan/{id}', [KorporasiPerusahaanController::class, 'show'])->name('perusahaan.show');
+        Route::get('/perusahaan/{id}/edit', [KorporasiPerusahaanController::class, 'edit'])->name('perusahaan.edit');
+        Route::put('/perusahaan/{id}', [KorporasiPerusahaanController::class, 'update'])->name('perusahaan.update');
+        Route::delete('/perusahaan/{id}', [KorporasiPerusahaanController::class, 'destroy'])->name('perusahaan.destroy');
+
+        // Remapping Tahunan Persiapan Tahun Baru
+        Route::post('/perusahaan/remapping', [KorporasiPerusahaanController::class, 'remapping'])->name('perusahaan.remapping');
+
+        // Import Data Perusahaan Rekanan (Excel)
+        Route::get('/perusahaan-import', [KorporasiPerusahaanController::class, 'importPage'])->name('perusahaan.import.page');
+        Route::post('/perusahaan-import', [KorporasiPerusahaanController::class, 'import'])->name('perusahaan.import');
+        Route::get('/perusahaan-import/download-template', [KorporasiPerusahaanController::class, 'downloadTemplate'])->name('perusahaan.import.template');
+
+        // Kunjungan Rekanan (Log Bulanan / Berkala)
+        Route::get('/kunjungan-export', [KorporasiKunjunganController::class, 'exportExcel'])->name('kunjungan.export');
+        Route::get('/kunjungan', [KorporasiKunjunganController::class, 'index'])->name('kunjungan.index');
+        Route::get('/kunjungan/create', [KorporasiKunjunganController::class, 'create'])->name('kunjungan.create');
+        Route::post('/kunjungan', [KorporasiKunjunganController::class, 'store'])->name('kunjungan.store');
+        Route::get('/kunjungan/{id}/edit', [KorporasiKunjunganController::class, 'edit'])->name('kunjungan.edit');
+        Route::put('/kunjungan/{id}', [KorporasiKunjunganController::class, 'update'])->name('kunjungan.update');
+        Route::delete('/kunjungan/{id}', [KorporasiKunjunganController::class, 'destroy'])->name('kunjungan.destroy');
+
+        // Master Data Korporasi
+        Route::get('/master', [MasterKorporasiController::class, 'index'])->name('master.index');
+        Route::post('/master/status-kerjasama', [MasterKorporasiController::class, 'storeStatusKerjasama'])->name('master.status-kerjasama.store');
+        Route::match(['put', 'post'], '/master/status-kerjasama/{id}', [MasterKorporasiController::class, 'updateStatusKerjasama'])->name('master.status-kerjasama.update');
+        Route::delete('/master/status-kerjasama/{id}', [MasterKorporasiController::class, 'destroyStatusKerjasama'])->name('master.status-kerjasama.destroy');
+        Route::post('/master/status-kunjungan', [MasterKorporasiController::class, 'storeStatusKunjungan'])->name('master.status-kunjungan.store');
+        Route::match(['put', 'post'], '/master/status-kunjungan/{id}', [MasterKorporasiController::class, 'updateStatusKunjungan'])->name('master.status-kunjungan.update');
+        Route::delete('/master/status-kunjungan/{id}', [MasterKorporasiController::class, 'destroyStatusKunjungan'])->name('master.status-kunjungan.destroy');
+        Route::post('/master/badan-usaha', [MasterKorporasiController::class, 'storeBadanUsaha'])->name('master.badan-usaha.store');
+        Route::match(['put', 'post'], '/master/badan-usaha/{id}', [MasterKorporasiController::class, 'updateBadanUsaha'])->name('master.badan-usaha.update');
+        Route::post('/master/kegiatan-usaha', [MasterKorporasiController::class, 'storeKegiatanUsaha'])->name('master.kegiatan-usaha.store');
+        Route::match(['put', 'post'], '/master/kegiatan-usaha/{id}', [MasterKorporasiController::class, 'updateKegiatanUsaha'])->name('master.kegiatan-usaha.update');
+    });
 
     // ─── Admin & Super Admin routes ───────────────────────────────────────────
     Route::middleware([EnsureUserIsAdmin::class])->group(function () {
@@ -281,5 +349,22 @@ Route::middleware([Authenticate::class])->group(function () {
         Route::get('/update-mou', [KunjunganMouUpdateController::class, 'index'])->name('kunjungan.update-mou.index');
         Route::get('/update-mou/download-template', [KunjunganMouUpdateController::class, 'downloadTemplate'])->name('kunjungan.update-mou.template');
         Route::post('/update-mou/import', [KunjunganMouUpdateController::class, 'import'])->name('kunjungan.update-mou.import');
+
+        // Update Kolom Terbaru Kunjungan (Khusus Role IT)
+        Route::get('/update-kolom-terbaru', [KunjunganKolomTerbaruUpdateController::class, 'index'])->name('kunjungan.update-kolom-terbaru.index');
+        Route::get('/update-kolom-terbaru/download-template', [KunjunganKolomTerbaruUpdateController::class, 'downloadTemplate'])->name('kunjungan.update-kolom-terbaru.template');
+        Route::post('/update-kolom-terbaru/import', [KunjunganKolomTerbaruUpdateController::class, 'import'])->name('kunjungan.update-kolom-terbaru.import');
+
+        // Master Markom (Khusus Role IT): Jenis Kegiatan, Jenis Promo, Voucher, Ambang Batas
+        Route::get('/markom-master', [\App\Http\Controllers\MarkomMasterController::class, 'index'])->name('markom-master.index');
+        Route::post('/markom-master/ambang', [\App\Http\Controllers\MarkomMasterController::class, 'updateAmbang'])->name('markom-master.ambang');
+        Route::post('/markom-master/{type}', [\App\Http\Controllers\MarkomMasterController::class, 'store'])->where('type', 'jenis|jenis-promo|voucher')->name('markom-master.store');
+        Route::put('/markom-master/{type}/{id}', [\App\Http\Controllers\MarkomMasterController::class, 'update'])->where('type', 'jenis|jenis-promo|voucher')->whereNumber('id')->name('markom-master.update');
+        Route::delete('/markom-master/{type}/{id}', [\App\Http\Controllers\MarkomMasterController::class, 'destroy'])->where('type', 'jenis|jenis-promo|voucher')->whereNumber('id')->name('markom-master.destroy');
+
+        // Hak Akses Management (Khusus Role IT)
+        Route::get('/hak-akses', [HakAksesController::class, 'index'])->name('hak-akses.index');
+        Route::put('/hak-akses', [HakAksesController::class, 'update'])->name('hak-akses.update');
+        Route::post('/hak-akses/menu', [HakAksesController::class, 'storeMenu'])->name('hak-akses.menu.store');
     });
 });

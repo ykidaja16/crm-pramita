@@ -1,3 +1,11 @@
+@php
+    $themePalettes = config('themes.palettes', []);
+    $defaultThemeKey = config('themes.default_key', 'default');
+    $cookieThemeKey = request()->cookie('crm_sidebar_theme', $defaultThemeKey);
+    $activeThemeKey = isset($themePalettes[$cookieThemeKey]) ? $cookieThemeKey : $defaultThemeKey;
+    $activeTheme = $themePalettes[$activeThemeKey] ?? ($themePalettes[$defaultThemeKey] ?? []);
+    $isDefaultTheme = $activeThemeKey === 'default';
+@endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,17 +17,27 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 
     <style>
+        :root {
+            --crm-theme-accent: {{ $isDefaultTheme ? '#C8102E' : ($activeTheme['accent'] ?? '#C8102E') }};
+            --crm-login-bg: {{ $isDefaultTheme ? 'linear-gradient(135deg, #C8102E 0%, #E8192E 100%)' : ($activeTheme['login_bg'] ?? 'linear-gradient(135deg, #C8102E 0%, #E8192E 100%)') }};
+            --crm-login-btn: {{ $isDefaultTheme ? 'linear-gradient(135deg, #C8102E 0%, #E8192E 100%)' : ($activeTheme['login_btn'] ?? 'linear-gradient(135deg, #C8102E 0%, #E8192E 100%)') }};
+            --crm-login-shadow: {{ $isDefaultTheme ? 'rgba(200,16,46,0.3)' : ($activeTheme['login_shadow'] ?? 'rgba(200,16,46,0.3)') }};
+            --crm-login-focus: {{ $isDefaultTheme ? '#C8102E' : ($activeTheme['login_focus'] ?? '#C8102E') }};
+            --crm-login-focus-ring: {{ $isDefaultTheme ? 'rgba(200,16,46,0.1)' : ($activeTheme['login_focus_ring'] ?? 'rgba(200,16,46,0.1)') }};
+        }
+
         * { box-sizing: border-box; }
 
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #C8102E 0%, #E8192E 100%);
+            background: var(--crm-login-bg);
             min-height: 100vh;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
             padding: 20px;
+            transition: background 0.3s ease;
         }
 
         .login-card {
@@ -107,9 +125,9 @@
         }
         .form-control::placeholder { color: #b0bccf; }
         .form-control:focus {
-            border-color: #C8102E;
+            border-color: var(--crm-login-focus);
             background: #fff;
-            box-shadow: 0 0 0 3px rgba(200,16,46,0.1);
+            box-shadow: 0 0 0 3px var(--crm-login-focus-ring);
             outline: none;
         }
         .input-icon-wrap {
@@ -130,7 +148,7 @@
 
         /* Button */
         .btn-login {
-            background: linear-gradient(135deg, #C8102E 0%, #E8192E 100%);
+            background: var(--crm-login-btn);
             border: none;
             border-radius: 10px;
             padding: 13px;
@@ -140,12 +158,12 @@
             color: #fff;
             letter-spacing: 0.4px;
             transition: all 0.25s;
-            box-shadow: 0 4px 16px rgba(200,16,46,0.3);
+            box-shadow: 0 4px 16px var(--crm-login-shadow);
             margin-top: 4px;
         }
         .btn-login:hover {
             transform: translateY(-2px);
-            box-shadow: 0 8px 24px rgba(200,16,46,0.4);
+            box-shadow: 0 8px 24px var(--crm-login-shadow);
             color: #fff;
         }
         .btn-login:active { transform: translateY(0); }
@@ -160,7 +178,7 @@
             text-decoration: none;
             transition: color 0.2s;
         }
-        .login-forgot:hover { color: #C8102E; }
+        .login-forgot:hover { color: var(--crm-login-focus); }
 
         /* Alert */
         .alert-danger {
@@ -213,6 +231,7 @@
 
         <form action="/login" method="POST">
             @csrf
+            <input type="hidden" name="sidebar_theme" id="loginSidebarThemeInput" value="{{ old('sidebar_theme', '') }}">
             <div class="mb-3">
                 <label class="form-label">Username</label>
                 <div class="input-icon-wrap">
@@ -239,6 +258,8 @@
     </div>
 
     <p class="login-footer">&copy; {{ date('Y') }} Pramita Lab &mdash; Medical Lab CRM System</p>
+
+    @include('partials.theme-picker', ['activeThemeKey' => $activeThemeKey, 'isGuest' => true])
 
 </body>
 </html>

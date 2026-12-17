@@ -377,80 +377,17 @@ class KunjunganImport implements ToCollection, WithStartRow
     }
 
     /**
-     * Parse tanggal dari berbagai format Excel/CSV
-     * Support format:
-     * - Excel serial date (numeric)
-     * - String format: Y-m-d, d/m/Y, d-m-Y, d/m/y, d-m-y, Y/m/d, d F Y, d M Y
-     * - Carbon instance
-     * - DateTime object
-     * 
-     * Return null jika format tidak valid atau tahun tidak masuk akal (< 1900 atau > 2100)
+     * Parse tanggal dari berbagai format Excel/CSV melalui helper terpusat.
      */
     private function processDate($value, $rowNumber): ?Carbon
     {
-        if (empty($value)) {
-            return null;
-        }
+        $parsed = \App\Support\FlexibleDateParser::parse($value);
 
-        try {
-            // If it's a number, it's likely an Excel serial date
-            if (is_numeric($value)) {
-                $dateTime = Date::excelToDateTimeObject($value);
-                return Carbon::instance($dateTime);
-            }
-
-            // If it's already a Carbon instance
-            if ($value instanceof Carbon) {
-                return $value;
-            }
-
-            // If it's a DateTime object
-            if ($value instanceof \DateTime) {
-                return Carbon::instance($value);
-            }
-
-            // Try parsing as string date
-            $dateString = trim((string) $value);
-            
-            // Try common Indonesian date formats
-            $formats = [
-                'Y-m-d',           // 2024-01-15
-                'd/m/Y',           // 15/01/2024
-                'd-m-Y',           // 15-01-2024
-                'd/m/y',           // 15/01/24
-                'd-m-y',           // 15-01-24
-                'Y/m/d',           // 2024/01/15
-                'd F Y',           // 15 Januari 2024
-                'd M Y',           // 15 Jan 2024
-            ];
-
-            foreach ($formats as $format) {
-                try {
-                    $date = Carbon::createFromFormat($format, $dateString);
-                    if ($date && $date->year > 1900 && $date->year < 2100) {
-                        return $date;
-                    }
-                } catch (\Exception $e) {
-                    continue;
-                }
-            }
-
-            // Last resort: try Carbon parse
-            $date = Carbon::parse($dateString);
-            if ($date->year > 1900 && $date->year < 2100) {
-                return $date;
-            }
-
+        if ($parsed === null && !empty($value)) {
             Log::warning("Could not parse date on row $rowNumber", ['value' => $value]);
-            return null;
-
-        } catch (\Exception $e) {
-            Log::warning("Date parsing error on row $rowNumber", [
-                'value' => $value,
-                'error' => $e->getMessage()
-            ]);
-            return null;
         }
+
+        return $parsed;
     }
 
     /**

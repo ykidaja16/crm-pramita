@@ -30,6 +30,7 @@ class User extends Authenticatable
         'password',
         'is_active',
         'role_id',
+        'sidebar_theme',
     ];
 
     /**
@@ -103,5 +104,42 @@ class User extends Authenticatable
     public function getAccessibleCabangIds(): array
     {
         return $this->cabangs()->pluck('cabangs.id')->toArray();
+    }
+
+    /**
+     * Cek apakah user memiliki hak akses ke menu tertentu (berdasarkan kode menu).
+     * Menggunakan in-memory static cache agar sangat cepat O(1) dan tidak membebani database.
+     */
+    public function canAccessMenu(string $menuCode): bool
+    {
+        if (!$this->role_id) {
+            return false;
+        }
+
+        static $cachedPermissions = [];
+        if (!isset($cachedPermissions[$this->role_id])) {
+            $cachedPermissions[$this->role_id] = \Illuminate\Support\Facades\DB::table('role_menu')
+                ->join('menus', 'role_menu.menu_id', '=', 'menus.id')
+                ->where('role_menu.role_id', $this->role_id)
+                ->where('menus.is_active', true)
+                ->pluck('menus.code')
+                ->flip()
+                ->toArray();
+        }
+
+        return isset($cachedPermissions[$this->role_id][$menuCode]);
+    }
+
+    /**
+     * Cek apakah user bisa mengakses salah satu dari menu dalam array (misal parent menu).
+     */
+    public function canAccessAnyMenu(array $menuCodes): bool
+    {
+        foreach ($menuCodes as $code) {
+            if ($this->canAccessMenu($code)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

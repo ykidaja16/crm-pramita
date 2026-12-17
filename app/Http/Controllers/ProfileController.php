@@ -91,4 +91,29 @@ class ProfileController extends Controller
 
         return back()->with('success', 'Profil berhasil diperbarui.' . ($wantsChangePassword ? ' Password juga telah diubah.' : ''));
     }
+
+    /**
+     * Simpan preferensi tema warna sidebar & login untuk user yang sedang login.
+     */
+    public function updateTheme(Request $request)
+    {
+        $palettes = array_keys(config('themes.palettes', []));
+
+        $validated = $request->validate([
+            'sidebar_theme' => ['required', 'string', 'max:50', 'in:' . implode(',', $palettes)],
+        ]);
+
+        /** @var User $user */
+        $user = Auth::user();
+        $user->sidebar_theme = $validated['sidebar_theme'];
+        $user->save();
+
+        return response()
+            ->json([
+                'status'        => 'ok',
+                'sidebar_theme' => $user->sidebar_theme,
+                'theme_name'    => config("themes.palettes.{$user->sidebar_theme}.name", 'Pramita Light (Default)'),
+            ])
+            ->cookie('crm_sidebar_theme', $user->sidebar_theme, 60 * 24 * 365, '/', null, false, false);
+    }
 }

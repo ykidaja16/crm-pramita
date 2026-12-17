@@ -393,27 +393,33 @@ class PelangganImportExportController extends Controller
             Log::info('Starting import', ['valid_rows' => $validRows, 'file_type' => $extension]);
 
             // Generate UUID unik untuk sesi import ini (digunakan untuk rollback)
-            $batchId = Str::uuid()->toString();
+            $batchId  = Str::uuid()->toString();
+            $filename = $file->getClientOriginalName() ?? 'unknown';
 
-            // Gunakan processCsvImport untuk SEMUA format (CSV maupun Excel)
-            // karena $rows[0] sudah tersedia dari readCsvFile() / Excel::toArray()
-            // Ini memastikan snapshot dan import_batch_id selalu tersimpan
-            $processedCount = $this->processCsvImport($rows[0], (int) $userId, $batchId);
+            // Bungkus seluruh proses import + pencatatan ImportBatch dalam 1 transaksi atomik
+            // agar jika gagal di tengah jalan, tidak ada data pelanggan/kunjungan yatim tanpa ImportBatch.
+            $processedCount = DB::transaction(function () use ($rows, $userId, $batchId, $selectedCabang, $filename) {
+                // Gunakan processCsvImport untuk SEMUA format (CSV maupun Excel)
+                // karena $rows[0] sudah tersedia dari readCsvFile() / Excel::toArray()
+                // Ini memastikan snapshot dan import_batch_id selalu tersimpan
+                $count = $this->processCsvImport($rows[0], (int) $userId, $batchId);
 
-            // Catat sesi import ke tabel import_batches untuk keperluan rollback
-            ImportBatch::create([
-                'batch_id'    => $batchId,
-                'user_id'     => Auth::id(),
-                'cabang_id'   => $selectedCabang->id,
-                'filename'    => $file->getClientOriginalName() ?? 'unknown',
-                'total_rows'  => $processedCount,
-                'status'      => 'completed',
-                'imported_at' => now(),
-            ]);
+                // Catat sesi import ke tabel import_batches untuk keperluan rollback
+                ImportBatch::create([
+                    'batch_id'    => $batchId,
+                    'user_id'     => Auth::id(),
+                    'cabang_id'   => $selectedCabang->id,
+                    'filename'    => $filename,
+                    'total_rows'  => $count,
+                    'status'      => 'completed',
+                    'imported_at' => now(),
+                ]);
+
+                return $count;
+            });
 
             Cache::put("import_progress_{$userId}", 100, now()->addMinutes(30));
 
-            $filename = $file->getClientOriginalName() ?? 'unknown';
             Log::info('Import completed successfully', ['filename' => $filename, 'batch_id' => $batchId]);
 
             $successMessage = "Import berhasil! File '$filename' dengan $validRows data telah diproses.";
@@ -1225,7 +1231,10 @@ class PelangganImportExportController extends Controller
                 $batchId,
                 &$processedCount
             ) {
-                $pelanggan      = Pelanggan::firstOrNew(['pid' => $pid]);
+                $pelanggan = Pelanggan::withTrashed()->firstOrNew(['pid' => $pid]);
+                if ($pelanggan->exists && $pelanggan->trashed()) {
+                    $pelanggan->restore();
+                }
                 $isNewPelanggan = !$pelanggan->exists;
 
                 // ── Simpan snapshot data pelanggan SEBELUM diubah (untuk rollback) ──
@@ -1360,74 +1369,11 @@ class PelangganImportExportController extends Controller
     }
 
     /**
-     * Parse tanggal dari berbagai format CSV/Excel
-     * Support:
-     * - Excel serial date (angka numerik, misal: 45678) dari Excel::toArray()
-     * - String format: Y-m-d, d/m/Y, d-m-Y, d/m/y, d-m-y, Y/m/d
-     * - Carbon/DateTime instance
-     * Return null jika format tidak valid
+     * Parse tanggal dari berbagai format CSV/Excel melalui helper terpusat.
      */
     private function parseCsvDate($value): ?\Carbon\Carbon
     {
-        if (empty($value) && $value !== 0) {
-            return null;
-        }
-
-        try {
-            // Handle Excel serial date (angka numerik dari Excel::toArray())
-            // Excel menyimpan tanggal sebagai angka hari sejak 1 Jan 1900
-            if (is_numeric($value) && !is_string($value)) {
-                $dateTime = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float) $value);
-                $date = \Carbon\Carbon::instance($dateTime);
-                if ($date->year > 1900 && $date->year < 2100) {
-                    return $date;
-                }
-                return null;
-            }
-
-            // Handle Carbon instance
-            if ($value instanceof \Carbon\Carbon) {
-                return $value;
-            }
-
-            // Handle DateTime instance
-            if ($value instanceof \DateTime) {
-                return \Carbon\Carbon::instance($value);
-            }
-
-            $dateString = trim((string) $value);
-
-            $formats = [
-                'Y-m-d',
-                'd/m/Y',
-                'd-m-Y',
-                'd/m/y',
-                'd-m-y',
-                'Y/m/d',
-                'd F Y',
-                'd M Y',
-            ];
-
-            foreach ($formats as $format) {
-                try {
-                    $date = \Carbon\Carbon::createFromFormat($format, $dateString);
-                    if ($date && $date->year > 1900 && $date->year < 2100) {
-                        return $date;
-                    }
-                } catch (\Exception $e) {
-                    continue;
-                }
-            }
-
-            $date = \Carbon\Carbon::parse($dateString);
-            if ($date->year > 1900 && $date->year < 2100) {
-                return $date;
-            }
-
-            return null;
-        } catch (\Exception $e) {
-            return null;
-        }
+        return \App\Support\FlexibleDateParser::parse($value);
     }
 
     /**

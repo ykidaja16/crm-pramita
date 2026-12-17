@@ -186,31 +186,7 @@ class ImportBatchController extends Controller
                     $deletedKunjungan = Kunjungan::where('import_batch_id', $batchId)->delete();
                     Log::info("Rollback MODE A: deleted {$deletedKunjungan} tagged kunjungan");
 
-                    foreach ($snapshots as $snap) {
-                        if ($snap->is_new_pelanggan) {
-                            // forceDelete: hapus permanen agar re-import tidak kena duplicate PID
-                            $pelanggan = Pelanggan::withTrashed()->find($snap->pelanggan_id);
-                            if ($pelanggan) {
-                                $pelanggan->forceDelete();
-                                Log::info("Rollback MODE A: hard-deleted new pelanggan ID {$snap->pelanggan_id}");
-                            }
-                        } else {
-                            $pelangganId = $snap->pelanggan_id;
-                            $pelanggan   = Pelanggan::find($pelangganId);
-                            if ($pelanggan) {
-                                // FIX: Recalculate stats dari kunjungan aktual yang tersisa,
-                                // bukan restore nilai snapshot secara mentah.
-                                // Ini memastikan total_kedatangan, total_biaya, dan class
-                                // selalu sinkron dengan data kunjungan yang benar-benar ada di DB.
-                                // pre_sync_class dan pencatatan riwayat kelas ditangani oleh updateStats().
-                                $pelanggan->updateStats(
-                                    now(),
-                                    "Hasil rollback data import batch ({$batch->filename}) - {$batch->total_rows} baris"
-                                );
-                                Log::info("Rollback MODE A: recalculated stats for pelanggan ID {$pelangganId}");
-                            }
-                        }
-                    }
+                    $this->restoreOrCleanupFromSnapshots($snapshots, $batch, 'MODE A');
                     // ─────────────────────────────────────────────────────────────────
 
                 } elseif ($taggedKunjunganCount > 0 && !$hasSnapshots) {
@@ -280,32 +256,8 @@ class ImportBatchController extends Controller
                         Log::warning("Rollback MODE C: no kunjungan found via timestamp, proceeding with snapshot restore only");
                     }
 
-                    // Recalculate pelanggan dari kunjungan aktual yang tersisa
-                    foreach ($snapshots as $snap) {
-                        if ($snap->is_new_pelanggan) {
-                            // forceDelete: hapus permanen agar re-import tidak kena duplicate PID
-                            $pelanggan = Pelanggan::withTrashed()->find($snap->pelanggan_id);
-                            if ($pelanggan) {
-                                $pelanggan->forceDelete();
-                                Log::info("Rollback MODE C: hard-deleted new pelanggan ID {$snap->pelanggan_id}");
-                            }
-                        } else {
-                            $pelangganId = $snap->pelanggan_id;
-                            $pelanggan   = Pelanggan::find($pelangganId);
-                            if ($pelanggan) {
-                                // FIX: Recalculate stats dari kunjungan aktual yang tersisa,
-                                // bukan restore nilai snapshot secara mentah.
-                                // Ini memastikan total_kedatangan, total_biaya, dan class
-                                // selalu sinkron dengan data kunjungan yang benar-benar ada di DB.
-                                // pre_sync_class dan pencatatan riwayat kelas ditangani oleh updateStats().
-                                $pelanggan->updateStats(
-                                    now(),
-                                    "Hasil rollback data import batch ({$batch->filename}) - {$batch->total_rows} baris"
-                                );
-                                Log::info("Rollback MODE C: recalculated stats for pelanggan ID {$pelangganId}");
-                            }
-                        }
-                    }
+                    // Recalculate atau hapus pelanggan jika tidak ada kunjungan tersisa
+                    $this->restoreOrCleanupFromSnapshots($snapshots, $batch, 'MODE C');
                     // ─────────────────────────────────────────────────────────────────
                 }
 
@@ -350,6 +302,43 @@ class ImportBatchController extends Controller
             ]);
 
             return back()->with('error', 'Rollback gagal: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Pulihkan statistik atau hapus permanen pelanggan berdasarkan snapshot setelah kunjungan batch dihapus.
+     */
+    private function restoreOrCleanupFromSnapshots($snapshots, ImportBatch $batch, string $modeLabel): void
+    {
+        foreach ($snapshots as $snap) {
+            if ($snap->is_new_pelanggan) {
+                // forceDelete: hapus permanen agar re-import tidak kena duplicate PID
+                $pelanggan = Pelanggan::withTrashed()->find($snap->pelanggan_id);
+                if ($pelanggan) {
+                    $pelanggan->forceDelete();
+                    Log::info("Rollback {$modeLabel}: hard-deleted new pelanggan ID {$snap->pelanggan_id}");
+                }
+                continue;
+            }
+
+            $pelangganId = $snap->pelanggan_id;
+            $pelanggan   = Pelanggan::find($pelangganId);
+            if (!$pelanggan) {
+                continue;
+            }
+
+            $remainingCount = Kunjungan::where('pelanggan_id', $pelangganId)->count();
+            if ($remainingCount === 0 && !$pelanggan->is_pelanggan_khusus) {
+                $pelanggan->forceDelete();
+                Log::info("Rollback {$modeLabel}: hard-deleted pelanggan ID {$pelangganId} (0 remaining kunjungan)");
+                continue;
+            }
+
+            $pelanggan->updateStats(
+                now(),
+                "Hasil rollback data import batch ({$batch->filename}) - {$batch->total_rows} baris"
+            );
+            Log::info("Rollback {$modeLabel}: recalculated stats for pelanggan ID {$pelangganId}");
         }
     }
 }
