@@ -960,11 +960,13 @@ class PelangganImportExportController extends Controller
         // Load semua cabang ke memory untuk lookup cepat (hindari query berulang)
         $cabangs = Cabang::all()->keyBy('kode');
 
-        // Preload default kelompok pelanggan mandiri
-        $defaultMandiriId = KelompokPelanggan::where('kode', 'mandiri')->value('id');
+        // Preload master kelompok pelanggan (hanya 2 kategori tetap: mandiri & klinisi)
+        $defaultMandiriId = KelompokPelanggan::where('kode', 'mandiri')->value('id')
+            ?? KelompokPelanggan::whereRaw('LOWER(nama) LIKE ?', ['%mandiri%'])->value('id');
+        $defaultKlinisiId = KelompokPelanggan::where('kode', 'klinisi')->value('id')
+            ?? KelompokPelanggan::whereRaw('LOWER(nama) LIKE ?', ['%klinisi%'])->value('id');
 
         // Memory cache untuk master data selama batch import
-        $kelompokCache  = [];
         $dokterCache    = [];
         $marketingCache = [];
 
@@ -1095,63 +1097,18 @@ class PelangganImportExportController extends Controller
 
             $cabang = $cabangs[$cabangKode];
 
-            // Kelompok Pelanggan Master Handling
-            $kodeKel = !empty($kodeKelompokRaw) ? $kodeKelompokRaw : null;
-            $namaKel = !empty($kelompokRaw) ? $kelompokRaw : null;
-            $kelompokId = null;
+            // Kelompok Pelanggan Master Handling (hanya 2 kategori tetap: klinisi atau mandiri)
+            // Tidak membuat atau menimpa record di tabel kelompok_pelanggans
+            $kodeKelLower = strtolower(trim((string) $kodeKelompokRaw));
+            $namaKelLower = strtolower(trim((string) $kelompokRaw));
 
-            if ($kodeKel || $namaKel) {
-                $cacheKey = ($kodeKel ?? '') . '|' . ($namaKel ?? '');
-                if (isset($kelompokCache[$cacheKey])) {
-                    $kelompokId = $kelompokCache[$cacheKey];
-                } else {
-                    $kp = null;
-                    if ($kodeKel) {
-                        $kp = KelompokPelanggan::where('kode', $kodeKel)->first();
-                    }
-                    if (!$kp && $namaKel) {
-                        $kp = KelompokPelanggan::where('nama', $namaKel)->first();
-                        if (!$kp) {
-                            $kp = KelompokPelanggan::whereRaw('LOWER(nama) = ?', [strtolower($namaKel)])->first();
-                        }
-                    }
+            $isKlinisi = str_contains($namaKelLower, 'klinisi')
+                || str_contains($kodeKelLower, 'klinisi')
+                || $kodeKelLower === 'kln';
 
-                    if ($kp) {
-                        if ($kodeKel && $kp->kode !== $kodeKel) {
-                            $existsOther = KelompokPelanggan::where('kode', $kodeKel)->where('id', '!=', $kp->id)->exists();
-                            if (!$existsOther) {
-                                $kp->kode = $kodeKel;
-                            }
-                        }
-                        if ($namaKel && (empty($kp->nama) || strtolower($kp->nama) === 'mandiri' || strtolower($kp->nama) === 'klinisi')) {
-                            $kp->nama = $namaKel;
-                        }
-                        $kp->save();
-                    } else {
-                        $baseKode = $kodeKel ?: Str::slug($namaKel ?? 'kelompok');
-                        $kodeToUse = $baseKode;
-                        $counter = 1;
-                        while (KelompokPelanggan::where('kode', $kodeToUse)->exists()) {
-                            $kodeToUse = $baseKode . '-' . $counter++;
-                        }
-                        $baseNama = $namaKel ?: $kodeToUse;
-                        $namaToUse = $baseNama;
-                        $counterNama = 1;
-                        while (KelompokPelanggan::where('nama', $namaToUse)->exists()) {
-                            $namaToUse = $baseNama . ' (' . $counterNama++ . ')';
-                        }
-                        $kp = KelompokPelanggan::create([
-                            'kode'      => $kodeToUse,
-                            'nama'      => $namaToUse,
-                            'is_active' => true,
-                        ]);
-                    }
-                    $kelompokId = $kp->id;
-                    $kelompokCache[$cacheKey] = $kelompokId;
-                }
-            } else {
-                $kelompokId = $defaultMandiriId;
-            }
+            $kelompokId = ($isKlinisi && $defaultKlinisiId)
+                ? $defaultKlinisiId
+                : $defaultMandiriId;
 
             // Dokter Master Handling
             $kodeDokter = !empty($kodeDokterRaw) ? $kodeDokterRaw : null;

@@ -20,6 +20,98 @@
         </div>
     @endif
 
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body py-3">
+            <form method="GET" action="{{ route('users.index') }}" class="row g-2 align-items-end">
+                <div class="col-md-3 col-lg-2">
+                    <label for="filterUsername" class="form-label small fw-semibold text-muted mb-1">Username</label>
+                    <input type="text"
+                           name="username"
+                           id="filterUsername"
+                           class="form-control form-control-sm"
+                           value="{{ request('username') }}"
+                           placeholder="Cari username...">
+                </div>
+
+                <div class="col-md-3 col-lg-2">
+                    <label for="filterRole" class="form-label small fw-semibold text-muted mb-1">Role</label>
+                    <select name="role_id" id="filterRole" class="form-select form-select-sm">
+                        <option value="">Semua Role</option>
+                        @foreach($roles as $role)
+                            <option value="{{ $role->id }}" {{ (string) request('role_id') === (string) $role->id ? 'selected' : '' }}>
+                                {{ $role->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-md-2 col-lg-2">
+                    <label for="filterStatus" class="form-label small fw-semibold text-muted mb-1">Status</label>
+                    <select name="status" id="filterStatus" class="form-select form-select-sm">
+                        <option value="">Semua Status</option>
+                        <option value="aktif" {{ request('status') === 'aktif' ? 'selected' : '' }}>Aktif</option>
+                        <option value="nonaktif" {{ request('status') === 'nonaktif' ? 'selected' : '' }}>Non-Aktif</option>
+                    </select>
+                </div>
+
+                <div class="col-md-4 col-lg-4">
+                    <label for="aksesCabangInput" class="form-label small fw-semibold text-muted mb-1">
+                        Akses Cabang <span class="fw-normal text-secondary">(pakai <strong>+</strong> untuk logika DAN)</span>
+                    </label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white text-primary border-end-0">
+                            <i class="fas fa-search"></i>
+                        </span>
+                        <input type="text"
+                               name="akses_cabang"
+                               id="aksesCabangInput"
+                               class="form-control border-start-0 ps-0"
+                               list="aksesCabangDatalist"
+                               value="{{ request('akses_cabang') }}"
+                               placeholder="Contoh: LX + LZ..."
+                               autocomplete="off">
+                        <button class="btn btn-outline-primary dropdown-toggle"
+                                type="button"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false"
+                                title="Pilih cabang untuk ditambahkan"></button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="max-height: 250px; overflow-y: auto;">
+                            <li><h6 class="dropdown-header">Daftar Cabang</h6></li>
+                            @forelse($cabangs as $cabang)
+                                <li>
+                                    <button type="button"
+                                            class="dropdown-item small"
+                                            data-kode="{{ $cabang->kode }}"
+                                            onclick="appendCabangFilter(this.dataset.kode)">
+                                        <strong>{{ $cabang->kode }}</strong> - {{ $cabang->nama }}
+                                    </button>
+                                </li>
+                            @empty
+                                <li><span class="dropdown-item text-muted small">Belum ada data cabang</span></li>
+                            @endforelse
+                        </ul>
+                        <datalist id="aksesCabangDatalist">
+                            @foreach($cabangs as $cabang)
+                                <option value="{{ $cabang->kode }}">{{ $cabang->nama }}</option>
+                            @endforeach
+                        </datalist>
+                    </div>
+                </div>
+
+                <div class="col-12 col-lg-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-sm btn-primary flex-fill">
+                        <i class="fas fa-filter me-1"></i>Filter
+                    </button>
+                    @if(request()->hasAny(['username', 'role_id', 'status', 'akses_cabang']))
+                        <a href="{{ route('users.index') }}" class="btn btn-sm btn-outline-secondary" title="Reset Filter">
+                            <i class="fas fa-undo"></i>
+                        </a>
+                    @endif
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div class="card border-0 shadow-sm">
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -96,4 +188,29 @@
 
         </div>
     </div>
+
+    <script>
+        function appendCabangFilter(kode) {
+            const input = document.getElementById('aksesCabangInput');
+            if (!input || !kode) return;
+
+            const current = input.value.trim();
+            if (!current) {
+                input.value = kode;
+                input.focus();
+                return;
+            }
+
+            const parts = current.split('+').map(function (item) {
+                return item.trim().toUpperCase();
+            }).filter(Boolean);
+
+            if (!parts.includes(kode.toUpperCase())) {
+                parts.push(kode);
+            }
+
+            input.value = parts.join(' + ');
+            input.focus();
+        }
+    </script>
 @endsection

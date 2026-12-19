@@ -385,19 +385,21 @@ class KunjunganKolomTerbaruUpdateController extends Controller
                     $payValue   = $this->parseBiaya($payRaw);
                     $jmlTest    = (is_numeric($jmlTestRaw)) ? (int) $jmlTestRaw : null;
 
-                    // Kelompok Pelanggan Resolution
+                    // Kelompok Pelanggan Resolution (hanya 2 kategori tetap: klinisi atau mandiri)
                     $kelompokId = null;
                     if ($kodeKel !== '') {
-                        if (isset($kelompokCache[$kodeKel])) {
-                            $kelompokId = $kelompokCache[$kodeKel];
+                        $kodeKelLower = strtolower($kodeKel);
+                        $targetKode   = (str_contains($kodeKelLower, 'klinisi') || $kodeKelLower === 'kln')
+                            ? 'klinisi'
+                            : 'mandiri';
+
+                        if (isset($kelompokCache[$targetKode])) {
+                            $kelompokId = $kelompokCache[$targetKode];
                         } else {
-                            $kp = KelompokPelanggan::where('kode', $kodeKel)->first();
-                            if (!$kp) {
-                                $kp = KelompokPelanggan::whereRaw('LOWER(kode) = ?', [strtolower($kodeKel)])->first();
-                            }
+                            $kp = KelompokPelanggan::where('kode', $targetKode)->first();
                             if ($kp) {
                                 $kelompokId = $kp->id;
-                                $kelompokCache[$kodeKel] = $kelompokId;
+                                $kelompokCache[$targetKode] = $kelompokId;
                             }
                         }
                     }

@@ -4,17 +4,55 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Cabang;
+use App\Models\PasswordResetRequest;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class UserController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $users = User::with(['role', 'cabangs'])->paginate(10);
-        $pendingPasswordResets = \App\Models\PasswordResetRequest::where('status', 'pending')->count();
-        return view('users.index', compact('users', 'pendingPasswordResets'));
+        $query = User::with(['role', 'cabangs']);
+
+        if ($request->filled('username')) {
+            $username = trim((string) $request->username);
+            $query->where('username', 'LIKE', '%' . $username . '%');
+        }
+
+        if ($request->filled('role_id')) {
+            $query->where('role_id', $request->role_id);
+        }
+
+        if ($request->filled('status')) {
+            if ($request->status === 'aktif') {
+                $query->where('is_active', true);
+            } elseif ($request->status === 'nonaktif') {
+                $query->where('is_active', false);
+            }
+        }
+
+        if ($request->filled('akses_cabang')) {
+            $cabangTokens = array_values(array_filter(array_map(
+                'trim',
+                explode('+', (string) $request->akses_cabang)
+            )));
+
+            foreach ($cabangTokens as $token) {
+                $query->whereHas('cabangs', function ($q) use ($token) {
+                    $q->where('kode', 'LIKE', '%' . $token . '%')
+                      ->orWhere('nama', 'LIKE', '%' . $token . '%');
+                });
+            }
+        }
+
+        $users                 = $query->paginate(10)->withQueryString();
+        $roles                 = Role::orderBy('name')->get();
+        $cabangs               = Cabang::orderBy('nama')->get();
+        $pendingPasswordResets = PasswordResetRequest::where('status', 'pending')->count();
+
+        return view('users.index', compact('users', 'roles', 'cabangs', 'pendingPasswordResets'));
     }
 
     public function create()
