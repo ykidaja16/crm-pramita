@@ -398,33 +398,56 @@ class PelangganImportExportController extends Controller
 
             // Bungkus seluruh proses import + pencatatan ImportBatch dalam 1 transaksi atomik
             // agar jika gagal di tengah jalan, tidak ada data pelanggan/kunjungan yatim tanpa ImportBatch.
-            $processedCount = DB::transaction(function () use ($rows, $userId, $batchId, $selectedCabang, $filename) {
+            $importResult = DB::transaction(function () use ($rows, $userId, $batchId, $selectedCabang, $filename) {
                 // Gunakan processCsvImport untuk SEMUA format (CSV maupun Excel)
                 // karena $rows[0] sudah tersedia dari readCsvFile() / Excel::toArray()
                 // Ini memastikan snapshot dan import_batch_id selalu tersimpan
-                $count = $this->processCsvImport($rows[0], (int) $userId, $batchId);
+                $result         = $this->processCsvImport($rows[0], (int) $userId, $batchId);
+                $processedCount = $result['processed'] ?? 0;
 
-                // Catat sesi import ke tabel import_batches untuk keperluan rollback
-                ImportBatch::create([
-                    'batch_id'    => $batchId,
-                    'user_id'     => Auth::id(),
-                    'cabang_id'   => $selectedCabang->id,
-                    'filename'    => $filename,
-                    'total_rows'  => $count,
-                    'status'      => 'completed',
-                    'imported_at' => now(),
-                ]);
+                // HANYA catat batch import jika ADA data baru yang benar-benar diproses/disimpan ke database.
+                if ($processedCount > 0) {
+                    ImportBatch::create([
+                        'batch_id'    => $batchId,
+                        'user_id'     => Auth::id(),
+                        'cabang_id'   => $selectedCabang->id,
+                        'filename'    => $filename,
+                        'total_rows'  => $processedCount,
+                        'status'      => 'completed',
+                        'imported_at' => now(),
+                    ]);
+                }
 
-                return $count;
+                return $result;
             });
+
+            $processedCount = $importResult['processed'] ?? 0;
+            $skippedCount   = $importResult['skipped_existing'] ?? 0;
 
             Cache::put("import_progress_{$userId}", 100, now()->addMinutes(30));
 
-            Log::info('Import completed successfully', ['filename' => $filename, 'batch_id' => $batchId]);
+            Log::info('Import completed successfully', [
+                'filename'         => $filename,
+                'batch_id'         => $batchId,
+                'processed_count'  => $processedCount,
+                'skipped_existing' => $skippedCount,
+            ]);
 
-            $successMessage = "Import berhasil! File '$filename' dengan $validRows data telah diproses.";
+            if ($processedCount === 0 && $skippedCount > 0) {
+                $successMessage = "Seluruh data ({$skippedCount} baris) dalam file '{$filename}' sudah pernah diimport sebelumnya. Tidak ada data duplikat yang ditambahkan.";
+            } elseif ($skippedCount > 0) {
+                $successMessage = "Import berhasil! {$processedCount} data baru berhasil ditambahkan, dan {$skippedCount} baris data yang sudah ada sebelumnya dilewati untuk mencegah duplikasi.";
+            } else {
+                $successMessage = "Import berhasil! File '{$filename}' dengan {$processedCount} data telah diproses.";
+            }
+
             if ($isAjax) {
-                return response()->json(['success' => true, 'message' => $successMessage]);
+                return response()->json([
+                    'success'          => true,
+                    'message'          => $successMessage,
+                    'processed_count'  => $processedCount,
+                    'skipped_existing' => $skippedCount,
+                ]);
             }
             return back()->with('success', $successMessage);
 
@@ -949,7 +972,7 @@ class PelangganImportExportController extends Controller
      * 2. STEP 2 - PROCESS: Loop data yang sudah di-aggregate, simpan ke database
      * 3. Setiap pelanggan baru dicatat riwayat kelas awalnya
      */
-    private function processCsvImport(array $rows, int $importUserId = 0, string $batchId = ''): int
+    private function processCsvImport(array $rows, int $importUserId = 0, string $batchId = ''): array
     {
         $processedCount   = 0;
         $duplicateSkipped = 0;
@@ -990,7 +1013,44 @@ class PelangganImportExportController extends Controller
         }
         $existingPelanggans = empty($allPidsInFile)
             ? collect()
-            : Pelanggan::whereIn('pid', array_unique($allPidsInFile))->get()->keyBy('pid');
+            : Pelanggan::withTrashed()->whereIn('pid', array_unique($allPidsInFile))->get()->keyBy('pid');
+
+        // Preload kunjungan existing untuk pelanggan yang sudah ada di database
+        // Menggunakan signature hash table untuk lookup O(1) cepat
+        $existingPelangganIds  = $existingPelanggans->pluck('id')->filter()->all();
+        $dbKunjunganSignatures = [];
+        if (!empty($existingPelangganIds)) {
+            $existingKunjungans = Kunjungan::whereIn('pelanggan_id', $existingPelangganIds)
+                ->select([
+                    'id', 'pelanggan_id', 'cabang_id', 'tanggal_kunjungan', 'biaya',
+                    'pemeriksaan', 'mou', 'tipe_omset', 'kelompok_pelanggan_id',
+                    'dokter_id', 'marketing_id', 'bruto', 'pay', 'jml_test'
+                ])
+                ->get();
+
+            foreach ($existingKunjungans as $ek) {
+                $tglStr = $ek->tanggal_kunjungan instanceof \Carbon\Carbon
+                    ? $ek->tanggal_kunjungan->format('Y-m-d')
+                    : (is_string($ek->tanggal_kunjungan) ? substr($ek->tanggal_kunjungan, 0, 10) : '');
+
+                $sig = $this->generateKunjunganSignature(
+                    (int) $ek->pelanggan_id,
+                    (int) ($ek->cabang_id ?? 0),
+                    $tglStr,
+                    (float) $ek->biaya,
+                    $ek->pemeriksaan,
+                    $ek->mou,
+                    $ek->tipe_omset,
+                    $ek->kelompok_pelanggan_id ? (int) $ek->kelompok_pelanggan_id : null,
+                    $ek->dokter_id ? (int) $ek->dokter_id : null,
+                    $ek->marketing_id ? (int) $ek->marketing_id : null,
+                    $ek->bruto !== null ? (float) $ek->bruto : null,
+                    $ek->pay !== null ? (float) $ek->pay : null,
+                    $ek->jml_test !== null ? (int) $ek->jml_test : null
+                );
+                $dbKunjunganSignatures[$sig] = true;
+            }
+        }
 
         foreach ($rows as $index => $row) {
             $rowNumber = $index + 2;
@@ -1157,6 +1217,35 @@ class PelangganImportExportController extends Controller
                 }
             }
 
+            // ── CEK DUPLIKASI KE DATABASE (Row-level duplicate check & skip) ──
+            // Cek apakah kunjungan dengan data yang sama persis sudah tercatat di database untuk pelanggan ini.
+            $pelangganExistingCheck = $existingPelanggans->get($pid);
+            if ($pelangganExistingCheck && !empty($pelangganExistingCheck->id)) {
+                $tglRowStr = $tanggal->format('Y-m-d');
+                $candidateSig = $this->generateKunjunganSignature(
+                    (int) $pelangganExistingCheck->id,
+                    (int) $cabang->id,
+                    $tglRowStr,
+                    (float) $biayaValue,
+                    $pemeriksaan,
+                    $mou,
+                    $tipeOmset,
+                    $kelompokId,
+                    $dokterId,
+                    $marketingId,
+                    $brutoValue,
+                    $payValue,
+                    $jmlTest
+                );
+
+                if (isset($dbKunjunganSignatures[$candidateSig])) {
+                    // Baris ini sudah ada persis di database, lewati (skip) baris ini.
+                    // Tidak menambah kunjungan baru dan tidak menambah akumulasi data pelanggan.
+                    $duplicateSkipped++;
+                    continue;
+                }
+            }
+
             DB::transaction(function () use (
                 $pid,
                 $nama,
@@ -1293,7 +1382,54 @@ class PelangganImportExportController extends Controller
             'batch_id'           => $batchId,
         ]);
 
-        return $processedCount;
+        return [
+            'processed'        => $processedCount,
+            'skipped_existing' => $duplicateSkipped,
+        ];
+    }
+
+    /**
+     * Menghasilkan signature unik untuk kunjungan berdasarkan seluruh kolom data kunjungan.
+     * Digunakan untuk mencegah duplikasi baris yang sama persis saat re-import file berbeda nama.
+     */
+    private function generateKunjunganSignature(
+        int $pelangganId,
+        int $cabangId,
+        string $tanggalStr,
+        float $biaya,
+        ?string $pemeriksaan = null,
+        ?string $mou = null,
+        ?string $tipeOmset = null,
+        ?int $kelompokId = null,
+        ?int $dokterId = null,
+        ?int $marketingId = null,
+        ?float $bruto = null,
+        ?float $pay = null,
+        ?int $jmlTest = null
+    ): string {
+        $normStr = function (?string $val): string {
+            return strtolower(trim((string) $val));
+        };
+        $normNum = function ($val): string {
+            if ($val === null || $val === '') return '0';
+            return (string) round((float) $val, 2);
+        };
+
+        return implode('|', [
+            $pelangganId,
+            $cabangId,
+            $tanggalStr,
+            $normNum($biaya),
+            $normStr($pemeriksaan),
+            $normStr($mou),
+            $normStr($tipeOmset),
+            (string) ($kelompokId ?? 0),
+            (string) ($dokterId ?? 0),
+            (string) ($marketingId ?? 0),
+            $normNum($bruto),
+            $normNum($pay),
+            (string) ($jmlTest ?? 0),
+        ]);
     }
 
     /**
