@@ -8,6 +8,7 @@ use App\Models\KelompokPelanggan;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class Kunjungan extends Model
 {
@@ -95,22 +96,26 @@ class Kunjungan extends Model
                 return $cached;
             }
 
-            $rawList = self::whereNotNull('pemeriksaan')
+            $uniqueMap = [];
+            $cursor = DB::table('kunjungans')
+                ->whereNotNull('pemeriksaan')
                 ->where('pemeriksaan', '!=', '')
                 ->select('pemeriksaan')
                 ->distinct()
-                ->pluck('pemeriksaan');
+                ->cursor();
 
-            $options = collect();
-            foreach ($rawList as $item) {
-                foreach (array_map('trim', explode(',', (string) $item)) as $part) {
-                    if ($part !== '') {
-                        $options->push($part);
+            foreach ($cursor as $row) {
+                foreach (explode(',', (string) $row->pemeriksaan) as $part) {
+                    $trimmed = trim($part);
+                    if ($trimmed !== '') {
+                        $uniqueMap[$trimmed] = true;
                     }
                 }
             }
 
-            $result = $options->unique()->sort()->values();
+            $keys = array_keys($uniqueMap);
+            sort($keys, SORT_NATURAL | SORT_FLAG_CASE);
+            $result = collect($keys);
             $store->put('pemeriksaan_options', $result, now()->addHours(24));
 
             return $result;
