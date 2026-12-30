@@ -190,6 +190,10 @@ class KunjunganPemeriksaanUpdateController extends Controller
                 $request->userAgent()
             );
 
+            if ($updatedCount > 0) {
+                Kunjungan::clearPemeriksaanOptionsCache();
+            }
+
             $message = "Proses selesai: {$updatedCount} data pemeriksaan kunjungan berhasil diperbarui.";
             if ($notFoundCount > 0) {
                 $message .= " ({$notFoundCount} baris tidak ditemukan/gagal dicocokkan).";

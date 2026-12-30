@@ -189,10 +189,11 @@ class PelangganImportExportController extends Controller
             }
             // ─────────────────────────────────────────────────────────────────────────
 
-            $cabangs   = Cabang::all()->keyBy('kode');
-            $headerMap = $this->buildHeaderMap($headerRow);
-            $pidColIdx  = $headerMap['pid'] ?? 7;
-            $namaColIdx = $headerMap['nama'] ?? 1;
+            $cabangs       = Cabang::all()->keyBy('kode');
+            $headerMap     = $this->buildHeaderMap($headerRow);
+            $pidColIdx     = $headerMap['pid'] ?? 7;
+            $namaColIdx    = $headerMap['nama'] ?? 1;
+            $tanggalColIdx = $headerMap['tanggal'] ?? null;
 
             // Kumpulkan semua PID unik di file untuk batch query (optimasi: ribuan query menjadi 1 query)
             $allPidsInFile = [];
@@ -301,6 +302,19 @@ class PelangganImportExportController extends Controller
                 // Validasi PID prefix harus sesuai cabang yang dipilih
                 if (strtoupper($cabangKode) !== strtoupper($selectedCabang->kode)) {
                     $errors[] = "Baris {$rowNumber}: PID '{$pid}' (prefix '{$cabangKode}') tidak sesuai dengan cabang yang dipilih '{$selectedCabang->nama}' (kode '{$selectedCabang->kode}').";
+                    continue;
+                }
+
+                // Validasi tanggal kunjungan sebelum proses import agar tidak ter-skip diam-diam
+                if ($tanggalColIdx === null) {
+                    $errors[] = "Baris {$rowNumber}: Kolom tanggal kunjungan tidak ditemukan di header file.";
+                    continue;
+                }
+
+                $rawTanggal    = $row[$tanggalColIdx] ?? null;
+                $parsedTanggal = $this->parseCsvDate($rawTanggal);
+                if (!$parsedTanggal) {
+                    $errors[] = "Baris {$rowNumber}: Tanggal kunjungan untuk PID '{$pid}' kosong atau formatnya tidak valid.";
                     continue;
                 }
 
@@ -423,6 +437,10 @@ class PelangganImportExportController extends Controller
 
             $processedCount = $importResult['processed'] ?? 0;
             $skippedCount   = $importResult['skipped_existing'] ?? 0;
+
+            if ($processedCount > 0) {
+                Kunjungan::clearPemeriksaanOptionsCache();
+            }
 
             Cache::put("import_progress_{$userId}", 100, now()->addMinutes(30));
 
@@ -793,10 +811,14 @@ class PelangganImportExportController extends Controller
             'selected_mismatches.min'      => 'Pilih minimal satu data mismatch untuk disesuaikan.',
         ]);
 
+        /** @var \App\Models\User $authUser */
+        $authUser            = Auth::user();
+        $accessibleCabangIds = $authUser->getAccessibleCabangIds();
+
         $selected = collect($validated['selected_mismatches'] ?? []);
         $updatedCount = 0;
 
-        DB::transaction(function () use ($selected, &$updatedCount) {
+        DB::transaction(function () use ($selected, &$updatedCount, $accessibleCabangIds) {
             // Update per PID unik (jika satu PID muncul di banyak baris, update sekali saja ke nama terakhir dipilih)
             $byPid = $selected->groupBy('pid');
 
@@ -808,6 +830,10 @@ class PelangganImportExportController extends Controller
 
                 $pelanggan = Pelanggan::where('pid', $pid)->first();
                 if (!$pelanggan || $pelanggan->is_pelanggan_khusus) {
+                    continue;
+                }
+
+                if (!empty($accessibleCabangIds) && !in_array((int) $pelanggan->cabang_id, $accessibleCabangIds, true)) {
                     continue;
                 }
 

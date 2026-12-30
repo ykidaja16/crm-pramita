@@ -340,23 +340,8 @@ class PelangganController extends Controller
         $pemeriksaanCountRaw = $request->get('pemeriksaan_count');
         $pemeriksaanCount    = (is_numeric($pemeriksaanCountRaw) && (int)$pemeriksaanCountRaw >= 0) ? (int)$pemeriksaanCountRaw : 3;
 
-        // Ambil opsi pemeriksaan unik dari database untuk searchable dropdown
-        $rawPemeriksaanList = Kunjungan::whereNotNull('pemeriksaan')
-            ->where('pemeriksaan', '!=', '')
-            ->select('pemeriksaan')
-            ->distinct()
-            ->pluck('pemeriksaan');
-
-        $pemeriksaanOptions = collect();
-        foreach ($rawPemeriksaanList as $item) {
-            $parts = array_map('trim', explode(',', $item));
-            foreach ($parts as $part) {
-                if ($part !== '') {
-                    $pemeriksaanOptions->push($part);
-                }
-            }
-        }
-        $pemeriksaanOptions = $pemeriksaanOptions->unique()->sort()->values();
+        // Ambil opsi pemeriksaan unik dari cache/database untuk searchable dropdown
+        $pemeriksaanOptions = Kunjungan::getPemeriksaanOptions();
 
         // Filter cabangs dropdown by accessible cabangs
         /** @var User $user */

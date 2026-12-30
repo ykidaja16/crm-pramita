@@ -6,6 +6,8 @@ use App\Models\Pelanggan;
 use App\Models\Cabang;
 use App\Models\KelompokPelanggan;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 class Kunjungan extends Model
 {
@@ -68,5 +70,39 @@ class Kunjungan extends Model
     public function importBatch()
     {
         return $this->belongsTo(ImportBatch::class);
+    }
+
+    /**
+     * Ambil daftar nama pemeriksaan unik untuk dropdown filter (di-cache 60 menit
+     * agar tidak memicu full table scan berulang saat banyak user membuka halaman).
+     */
+    public static function getPemeriksaanOptions(): Collection
+    {
+        return Cache::remember('pemeriksaan_options', now()->addMinutes(60), static function (): Collection {
+            $rawList = self::whereNotNull('pemeriksaan')
+                ->where('pemeriksaan', '!=', '')
+                ->select('pemeriksaan')
+                ->distinct()
+                ->pluck('pemeriksaan');
+
+            $options = collect();
+            foreach ($rawList as $item) {
+                foreach (array_map('trim', explode(',', (string) $item)) as $part) {
+                    if ($part !== '') {
+                        $options->push($part);
+                    }
+                }
+            }
+
+            return $options->unique()->sort()->values();
+        });
+    }
+
+    /**
+     * Hapus cache daftar pemeriksaan agar langsung diperbarui saat ada data baru.
+     */
+    public static function clearPemeriksaanOptionsCache(): void
+    {
+        Cache::forget('pemeriksaan_options');
     }
 }

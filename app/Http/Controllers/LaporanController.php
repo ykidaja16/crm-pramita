@@ -29,23 +29,8 @@ class LaporanController extends Controller
         $isMultiCabang = $cabangs->count() > 1;
         $kelasList = Kelas::orderedNames();
 
-        // Ambil opsi pemeriksaan unik dari database untuk searchable dropdown
-        $rawPemeriksaanList = Kunjungan::whereNotNull('pemeriksaan')
-            ->where('pemeriksaan', '!=', '')
-            ->select('pemeriksaan')
-            ->distinct()
-            ->pluck('pemeriksaan');
-
-        $pemeriksaanOptions = collect();
-        foreach ($rawPemeriksaanList as $item) {
-            $parts = array_map('trim', explode(',', $item));
-            foreach ($parts as $part) {
-                if ($part !== '') {
-                    $pemeriksaanOptions->push($part);
-                }
-            }
-        }
-        $pemeriksaanOptions = $pemeriksaanOptions->unique()->sort()->values();
+        // Ambil opsi pemeriksaan unik dari cache/database untuk searchable dropdown
+        $pemeriksaanOptions = Kunjungan::getPemeriksaanOptions();
 
         return view('laporan.index', compact('cabangs', 'kelasList', 'isMultiCabang', 'pemeriksaanOptions'));
     }
