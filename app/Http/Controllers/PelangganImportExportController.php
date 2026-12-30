@@ -438,6 +438,10 @@ class PelangganImportExportController extends Controller
             $processedCount = $importResult['processed'] ?? 0;
             $skippedCount   = $importResult['skipped_existing'] ?? 0;
 
+            if ($processedCount > 0) {
+                Kunjungan::mergePemeriksaanOptionsCache($importResult['pemeriksaan_items'] ?? []);
+            }
+
             Cache::put("import_progress_{$userId}", 100, now()->addMinutes(30));
 
             Log::info('Import completed successfully', [
@@ -996,10 +1000,11 @@ class PelangganImportExportController extends Controller
      */
     private function processCsvImport(array $rows, int $importUserId = 0, string $batchId = ''): array
     {
-        $processedCount   = 0;
-        $duplicateSkipped = 0;
-        $seenRows         = [];
-        $totalDataRows    = count($rows);
+        $processedCount       = 0;
+        $duplicateSkipped     = 0;
+        $seenRows             = [];
+        $importedPemeriksaans = [];
+        $totalDataRows        = count($rows);
         $currentRow       = 0;
 
         // Load semua cabang ke memory untuk lookup cepat (hindari query berulang)
@@ -1392,6 +1397,10 @@ class PelangganImportExportController extends Controller
                 $processedCount++;
             });
 
+            if ($pemeriksaan !== null) {
+                $importedPemeriksaans[$pemeriksaan] = true;
+            }
+
             if ($importUserId > 0 && $totalDataRows > 0) {
                 $percent = (int) floor(($currentRow / $totalDataRows) * 100);
                 Cache::put("import_progress_{$importUserId}", min($percent, 99), now()->addMinutes(30));
@@ -1405,8 +1414,9 @@ class PelangganImportExportController extends Controller
         ]);
 
         return [
-            'processed'        => $processedCount,
-            'skipped_existing' => $duplicateSkipped,
+            'processed'         => $processedCount,
+            'skipped_existing'  => $duplicateSkipped,
+            'pemeriksaan_items' => array_keys($importedPemeriksaans),
         ];
     }
 

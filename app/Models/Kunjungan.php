@@ -125,6 +125,59 @@ class Kunjungan extends Model
     }
 
     /**
+     * Gabungkan daftar pemeriksaan baru ke file cache yang sudah ada tanpa query ke DB.
+     */
+    public static function mergePemeriksaanOptionsCache(array $rawItems): void
+    {
+        if (empty($rawItems)) {
+            return;
+        }
+
+        try {
+            $store  = Cache::store('file');
+            $cached = $store->get('pemeriksaan_options');
+            if (!$cached instanceof Collection) {
+                return;
+            }
+
+            $lock = $store->lock('lock_pemeriksaan_options', 10);
+            if (!$lock->get()) {
+                return;
+            }
+
+            try {
+                $cached = $store->get('pemeriksaan_options');
+                if (!$cached instanceof Collection) {
+                    return;
+                }
+
+                $existingMap = array_flip($cached->all());
+                $added       = false;
+
+                foreach ($rawItems as $raw) {
+                    foreach (explode(',', (string) $raw) as $part) {
+                        $trimmed = trim($part);
+                        if ($trimmed !== '' && !isset($existingMap[$trimmed])) {
+                            $existingMap[$trimmed] = true;
+                            $added = true;
+                        }
+                    }
+                }
+
+                if ($added) {
+                    $keys = array_keys($existingMap);
+                    sort($keys, SORT_NATURAL | SORT_FLAG_CASE);
+                    $store->put('pemeriksaan_options', collect($keys), now()->addHours(24));
+                }
+            } finally {
+                $lock->release();
+            }
+        } catch (\Throwable) {
+            // Jangan gagalkan proses import/update utama jika cache gagal ditulis
+        }
+    }
+
+    /**
      * Hapus cache daftar pemeriksaan (untuk refresh manual via CLI/maintenance).
      */
     public static function clearPemeriksaanOptionsCache(): void

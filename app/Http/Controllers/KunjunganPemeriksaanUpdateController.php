@@ -115,8 +115,9 @@ class KunjunganPemeriksaanUpdateController extends Controller
             $notFoundCount = 0;
             $skippedCount = 0;
             $details = [];
+            $updatedPemeriksaans = [];
 
-            DB::transaction(function () use ($rows, &$updatedCount, &$notFoundCount, &$skippedCount, &$details) {
+            DB::transaction(function () use ($rows, &$updatedCount, &$notFoundCount, &$skippedCount, &$details, &$updatedPemeriksaans) {
                 for ($i = 0; $i < count($rows); $i++) {
                     $row = $rows[$i] ?? [];
                     $rowNum = $i + 1;
@@ -175,8 +176,15 @@ class KunjunganPemeriksaanUpdateController extends Controller
                         $kunjungan->save();
                         $updatedCount++;
                     }
+                    if ($pemeriksaan !== '') {
+                        $updatedPemeriksaans[$pemeriksaan] = true;
+                    }
                 }
             });
+
+            if ($updatedCount > 0) {
+                Kunjungan::mergePemeriksaanOptionsCache(array_keys($updatedPemeriksaans));
+            }
 
             // Catat log aktivitas
             ActivityLog::record(
