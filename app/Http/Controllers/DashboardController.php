@@ -20,7 +20,67 @@ class DashboardController extends Controller
     public function index(Request $request)
     {
         /** @var \App\Models\User $user */
-        $user        = $request->user();
+        $user  = $request->user();
+        $isIT  = $user->role?->name === 'IT';
+
+        if ($isIT) {
+            $dbDriver = DB::connection()->getDriverName();
+            $itData = [
+                'system' => [
+                    'php_version'         => PHP_VERSION,
+                    'laravel_version'     => app()->version(),
+                    'server_os'           => PHP_OS_FAMILY . ' (' . php_uname('s') . ')',
+                    'server_time'         => Carbon::now()->isoFormat('dddd, D MMMM Y HH:mm:ss'),
+                    'memory_limit'        => ini_get('memory_limit'),
+                    'memory_usage'        => round(memory_get_usage(true) / 1024 / 1024, 2) . ' MB',
+                    'max_execution_time'  => ini_get('max_execution_time') . 's',
+                    'upload_max_filesize' => ini_get('upload_max_filesize'),
+                    'environment'         => config('app.env'),
+                    'database_driver'     => strtoupper($dbDriver),
+                ],
+                'counts' => [
+                    'total_pelanggan'      => Pelanggan::count(),
+                    'total_kunjungan'      => DB::table('kunjungans')->count(),
+                    'total_users'          => User::count(),
+                    'active_users'         => User::where('is_active', 1)->count(),
+                    'total_cabang'         => Cabang::count(),
+                    'total_activity_logs'  => ActivityLog::count(),
+                    'logs_24h'             => ActivityLog::where('created_at', '>=', Carbon::now()->subHours(24))->count(),
+                    'total_import_batches' => ImportBatch::count(),
+                    'completed_batches'    => ImportBatch::where('status', 'completed')->count(),
+                    'rolled_back_batches'  => ImportBatch::where('status', 'rolled_back')->count(),
+                ],
+                'recent_imports' => ImportBatch::with(['user', 'cabang'])->orderBy('imported_at', 'desc')->take(5)->get(),
+                'recent_logs'    => ActivityLog::with('user')->orderBy('created_at', 'desc')->take(6)->get(),
+            ];
+
+            return view('dashboard.index', [
+                'chartData'                  => [],
+                'chartLabels'                => [],
+                'chartTitle'                 => '',
+                'filterType'                 => $request->filter_type ?? 'monthly',
+                'year'                       => $request->year ?? date('Y'),
+                'month'                      => $request->month ?? null,
+                'isMultiCabang'              => false,
+                'perCabangStats'             => [],
+                'activeCabang'               => 0,
+                'isIT'                       => true,
+                'itData'                     => $itData,
+                'todayBirthdayCount'         => 0,
+                'cabangNama'                 => '',
+                'totalPelanggan'             => 0,
+                'totalKunjunganBulanIni'     => 0,
+                'totalKunjunganBulanKemarin' => 0,
+                'totalKunjunganTahunIni'     => 0,
+                'pelangganBaruBulanKemarin'  => 0,
+                'totalPelangganPrioritas'    => 0,
+                'totalPelangganLoyal'        => 0,
+                'totalPelangganPotensial'    => 0,
+                'totalPelangganUmum'         => 0,
+                'singleCabangId'             => 0,
+            ]);
+        }
+
         $cabangIds   = $user->getAccessibleCabangIds();
         $isAllAccess = empty($cabangIds); // IT/admin: no restriction
 
