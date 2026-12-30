@@ -438,10 +438,6 @@ class PelangganImportExportController extends Controller
             $processedCount = $importResult['processed'] ?? 0;
             $skippedCount   = $importResult['skipped_existing'] ?? 0;
 
-            if ($processedCount > 0) {
-                Kunjungan::clearPemeriksaanOptionsCache();
-            }
-
             Cache::put("import_progress_{$userId}", 100, now()->addMinutes(30));
 
             Log::info('Import completed successfully', [

@@ -73,12 +73,28 @@ class Kunjungan extends Model
     }
 
     /**
-     * Ambil daftar nama pemeriksaan unik untuk dropdown filter (di-cache 60 menit
-     * agar tidak memicu full table scan berulang saat banyak user membuka halaman).
+     * Ambil daftar nama pemeriksaan unik untuk dropdown filter (di-cache 24 jam di file store
+     * dengan lock anti-stampede agar maksimal hanya 1 proses yang query ke DB saat cache kosong).
      */
     public static function getPemeriksaanOptions(): Collection
     {
-        return Cache::remember('pemeriksaan_options', now()->addMinutes(60), static function (): Collection {
+        $store  = Cache::store('file');
+        $cached = $store->get('pemeriksaan_options');
+        if ($cached instanceof Collection) {
+            return $cached;
+        }
+
+        $lock = $store->lock('lock_pemeriksaan_options', 300);
+        if (!$lock->get()) {
+            return collect();
+        }
+
+        try {
+            $cached = $store->get('pemeriksaan_options');
+            if ($cached instanceof Collection) {
+                return $cached;
+            }
+
             $rawList = self::whereNotNull('pemeriksaan')
                 ->where('pemeriksaan', '!=', '')
                 ->select('pemeriksaan')
@@ -94,15 +110,20 @@ class Kunjungan extends Model
                 }
             }
 
-            return $options->unique()->sort()->values();
-        });
+            $result = $options->unique()->sort()->values();
+            $store->put('pemeriksaan_options', $result, now()->addHours(24));
+
+            return $result;
+        } finally {
+            $lock->release();
+        }
     }
 
     /**
-     * Hapus cache daftar pemeriksaan agar langsung diperbarui saat ada data baru.
+     * Hapus cache daftar pemeriksaan (untuk refresh manual via CLI/maintenance).
      */
     public static function clearPemeriksaanOptionsCache(): void
     {
-        Cache::forget('pemeriksaan_options');
+        Cache::store('file')->forget('pemeriksaan_options');
     }
 }
