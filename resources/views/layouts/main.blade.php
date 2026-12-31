@@ -13,6 +13,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@yield('title', 'Pramita Lab CRM')</title>
     <link rel="icon" type="image/png" href="{{ asset('images/pramita.png') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 
@@ -36,8 +39,10 @@
         }
 
         body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #f0f4f8;
+            font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            -webkit-font-smoothing: antialiased;
             overflow-x: hidden;
         }
         
@@ -150,7 +155,7 @@
             display: none;
         }
         #sidebar ul.components {
-            padding: 20px 0;
+            padding: 12px 0;
             border-bottom: 1px solid var(--crm-sidebar-border);
         }
         #sidebar ul p {
@@ -158,19 +163,24 @@
             padding: 10px;
         }
         #sidebar ul li a {
-            padding: 15px 25px;
-            font-size: 1.1em;
-            display: block;
-            color: var(--crm-sidebar-text);
+            padding: 10px 14px;
+            margin: 2px 10px;
+            border-radius: 10px;
+            font-size: 0.875rem;
+            font-weight: 500;
+            line-height: 1.35;
             display: flex;
             align-items: center;
+            color: var(--crm-sidebar-text);
             text-decoration: none;
-            transition: 0.3s;
+            transition: background-color 0.2s ease, color 0.2s ease;
         }
         #sidebar ul li a i {
-            margin-right: 15px;
-            width: 20px;
+            margin-right: 11px;
+            width: 18px;
+            font-size: 0.92rem;
             text-align: center;
+            flex-shrink: 0;
             color: var(--crm-sidebar-icon);
         }
         #sidebar ul li a:hover {
@@ -183,7 +193,8 @@
         #sidebar ul li.active > a {
             color: var(--crm-sidebar-active-text);
             background: var(--crm-sidebar-active-bg);
-            border-right: 4px solid var(--crm-sidebar-active-bar);
+            font-weight: 600;
+            box-shadow: inset 3px 0 0 var(--crm-sidebar-active-bar);
         }
         #sidebar ul li.active > a i {
             color: var(--crm-sidebar-active-text);
@@ -191,12 +202,16 @@
         /* Submenu Pelanggan */
         #sidebar .submenu-pelanggan {
             background: var(--crm-submenu-bg);
-            border-left: 3px solid var(--crm-sidebar-active-bar);
-            margin-left: 0;
+            border-left: 2px solid var(--crm-sidebar-active-bar);
+            margin: 4px 10px 6px 20px;
+            padding: 4px 0;
+            border-radius: 0 10px 10px 0;
         }
         #sidebar .submenu-pelanggan li a {
-            padding: 10px 20px 10px 45px;
-            font-size: 0.92em;
+            padding: 8px 12px;
+            margin: 1px 6px;
+            border-radius: 8px;
+            font-size: 0.825rem;
             color: var(--crm-submenu-text);
         }
         #sidebar .submenu-pelanggan li a:hover {
@@ -206,8 +221,8 @@
         #sidebar .submenu-pelanggan li.active > a {
             color: var(--crm-sidebar-active-text);
             background: var(--crm-sidebar-active-bg);
-            border-right: 4px solid var(--crm-sidebar-active-bar);
             font-weight: 600;
+            box-shadow: none;
         }
         #sidebar .pelanggan-toggle {
             cursor: pointer;
@@ -225,12 +240,16 @@
         /* Submenu Approval */
         #sidebar .submenu-approval {
             background: var(--crm-submenu-bg);
-            border-left: 3px solid var(--crm-sidebar-active-bar);
-            margin-left: 0;
+            border-left: 2px solid var(--crm-sidebar-active-bar);
+            margin: 4px 10px 6px 20px;
+            padding: 4px 0;
+            border-radius: 0 10px 10px 0;
         }
         #sidebar .submenu-approval li a {
-            padding: 10px 20px 10px 45px;
-            font-size: 0.92em;
+            padding: 8px 12px;
+            margin: 1px 6px;
+            border-radius: 8px;
+            font-size: 0.825rem;
             color: var(--crm-submenu-text);
         }
         #sidebar .submenu-approval li a:hover {
@@ -240,8 +259,8 @@
         #sidebar .submenu-approval li.active > a {
             color: var(--crm-sidebar-active-text);
             background: var(--crm-sidebar-active-bg);
-            border-right: 4px solid var(--crm-sidebar-active-bar);
             font-weight: 600;
+            box-shadow: none;
         }
         #sidebar .approval-toggle {
             cursor: pointer;
@@ -259,12 +278,16 @@
         /* Submenu Special Day */
         #sidebar .submenu-special-day {
             background: var(--crm-submenu-bg);
-            border-left: 3px solid var(--crm-sidebar-active-bar);
-            margin-left: 0;
+            border-left: 2px solid var(--crm-sidebar-active-bar);
+            margin: 4px 10px 6px 20px;
+            padding: 4px 0;
+            border-radius: 0 10px 10px 0;
         }
         #sidebar .submenu-special-day li a {
-            padding: 10px 20px 10px 45px;
-            font-size: 0.92em;
+            padding: 8px 12px;
+            margin: 1px 6px;
+            border-radius: 8px;
+            font-size: 0.825rem;
             color: var(--crm-submenu-text);
         }
         #sidebar .submenu-special-day li a:hover {
@@ -274,8 +297,8 @@
         #sidebar .submenu-special-day li.active > a {
             color: var(--crm-sidebar-active-text);
             background: var(--crm-sidebar-active-bg);
-            border-right: 4px solid var(--crm-sidebar-active-bar);
             font-weight: 600;
+            box-shadow: none;
         }
         #sidebar .special-day-toggle {
             cursor: pointer;
@@ -293,12 +316,16 @@
         /* Submenu Korporasi */
         #sidebar .submenu-korporasi {
             background: var(--crm-submenu-bg);
-            border-left: 3px solid var(--crm-sidebar-active-bar);
-            margin-left: 0;
+            border-left: 2px solid var(--crm-sidebar-active-bar);
+            margin: 4px 10px 6px 20px;
+            padding: 4px 0;
+            border-radius: 0 10px 10px 0;
         }
         #sidebar .submenu-korporasi li a {
-            padding: 10px 20px 10px 45px;
-            font-size: 0.92em;
+            padding: 8px 12px;
+            margin: 1px 6px;
+            border-radius: 8px;
+            font-size: 0.825rem;
             color: var(--crm-submenu-text);
         }
         #sidebar .submenu-korporasi li a:hover {
@@ -308,8 +335,8 @@
         #sidebar .submenu-korporasi li.active > a {
             color: var(--crm-sidebar-active-text);
             background: var(--crm-sidebar-active-bg);
-            border-right: 4px solid var(--crm-sidebar-active-bar);
             font-weight: 600;
+            box-shadow: none;
         }
         #sidebar .korporasi-toggle {
             cursor: pointer;
@@ -327,22 +354,52 @@
         #content {
             width: 100%;
             min-width: 0;
-            padding: 20px;
+            padding: 20px 24px;
             min-height: 100vh;
             transition: all 0.3s;
         }
+        #content > .navbar {
+            border: 1px solid #e2e8f0;
+            border-radius: 14px !important;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+        }
         .card {
-            border: none;
-            border-radius: 12px;
-            box-shadow: 0 5px 15px rgba(0,0,0,0.03);
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
             margin-bottom: 20px;
         }
         .card-header {
-            background: white;
-            border-bottom: 1px solid #f0f0f0;
-            padding: 15px 20px;
+            background: #ffffff;
+            border-bottom: 1px solid #f1f5f9;
+            padding: 14px 20px;
             font-weight: 600;
-            border-radius: 12px 12px 0 0 !important;
+            border-radius: 14px 14px 0 0 !important;
+        }
+        .table thead th {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748b;
+            background-color: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+            padding-top: 11px;
+            padding-bottom: 11px;
+        }
+        .table tbody td {
+            border-color: #f1f5f9;
+            font-size: 0.875rem;
+            vertical-align: middle;
+        }
+        .form-control, .form-select {
+            border-radius: 8px;
+            border-color: #cbd5e1;
+            font-size: 0.875rem;
+        }
+        .btn {
+            border-radius: 8px;
+            font-weight: 500;
         }
         .btn-primary {
             background: #C8102E;
