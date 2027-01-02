@@ -118,9 +118,13 @@ class DashboardController extends Controller
             $suffix     = $isMultiCabang ? " - {$activeCabangNama}" : '';
             $chartTitle = 'Pertumbuhan Pasien per Bulan - Tahun ' . $year . $suffix;
 
+            $yearInt     = (int) $year;
+            $yearStart   = "{$yearInt}-01-01";
+            $yearEnd     = "{$yearInt}-12-31";
+
             $monthlyCounts = DB::table('kunjungans')
                 ->select(DB::raw('MONTH(tanggal_kunjungan) as bulan'), DB::raw('COUNT(DISTINCT pelanggan_id) as total'))
-                ->whereYear('tanggal_kunjungan', $year)
+                ->whereBetween('tanggal_kunjungan', [$yearStart, $yearEnd])
                 ->when(!empty($chartFilter), fn($q) => $q->whereIn('cabang_id', $chartFilter))
                 ->groupBy(DB::raw('MONTH(tanggal_kunjungan)'))
                 ->pluck('total', 'bulan');
@@ -138,7 +142,7 @@ class DashboardController extends Controller
 
             $yearlyCounts = DB::table('kunjungans')
                 ->select(DB::raw('YEAR(tanggal_kunjungan) as tahun'), DB::raw('COUNT(DISTINCT pelanggan_id) as total'))
-                ->whereBetween(DB::raw('YEAR(tanggal_kunjungan)'), [$startYear, $currentYear])
+                ->whereBetween('tanggal_kunjungan', ["{$startYear}-01-01", "{$currentYear}-12-31"])
                 ->when(!empty($chartFilter), fn($q) => $q->whereIn('cabang_id', $chartFilter))
                 ->groupBy(DB::raw('YEAR(tanggal_kunjungan)'))
                 ->pluck('total', 'tahun');
@@ -172,12 +176,15 @@ class DashboardController extends Controller
         $perCabangStats = Cache::remember($cacheKey, 300, function () use ($cabangs, $filterCabangIds) {
             $hasFilter       = !empty($filterCabangIds);
             $now             = Carbon::now();
-            $thisMonth       = $now->month;
-            $thisYear        = $now->year;
-            $firstDay        = $now->copy()->startOfMonth()->toDateString();
-            $lastMonth       = $now->copy()->subMonth();
-            $lastMonthNumber = $lastMonth->month;
-            $lastMonthYear   = $lastMonth->year;
+            $thisMonthStart = $now->copy()->startOfMonth()->toDateString();
+            $thisMonthEnd   = $now->copy()->endOfMonth()->toDateString();
+            $lastMonth      = $now->copy()->subMonth();
+            $lastMonthStart = $lastMonth->copy()->startOfMonth()->toDateString();
+            $lastMonthEnd   = $lastMonth->copy()->endOfMonth()->toDateString();
+            $thisYearStart  = "{$now->year}-01-01";
+            $thisYearEnd    = "{$now->year}-12-31";
+            $rangeMin       = min($lastMonthStart, $thisYearStart);
+            $rangeMax       = max($thisMonthEnd, $thisYearEnd);
 
             // Total pelanggan per cabang — 1 query GROUP BY
             $totalPerCabang = Pelanggan::selectRaw('cabang_id, COUNT(*) as total')
@@ -192,29 +199,29 @@ class DashboardController extends Controller
                 ->get()
                 ->groupBy('cabang_id');
 
-            // Kunjungan aggregates per cabang — 1 query CASE WHEN
+            // Kunjungan aggregates per cabang — pakai date range agar index (cabang_id, tanggal_kunjungan) terpakai
             $kunjunganPerCabang = DB::table('kunjungans')
                 ->selectRaw('
                     cabang_id,
-                    SUM(CASE WHEN MONTH(tanggal_kunjungan) = ? AND YEAR(tanggal_kunjungan) = ? THEN 1 ELSE 0 END) as bulan_ini,
-                    SUM(CASE WHEN MONTH(tanggal_kunjungan) = ? AND YEAR(tanggal_kunjungan) = ? THEN 1 ELSE 0 END) as bulan_kemarin,
-                    SUM(CASE WHEN YEAR(tanggal_kunjungan) = ? THEN 1 ELSE 0 END) as tahun_ini
-                ', [$thisMonth, $thisYear, $lastMonthNumber, $lastMonthYear, $thisYear])
+                    SUM(CASE WHEN tanggal_kunjungan BETWEEN ? AND ? THEN 1 ELSE 0 END) as bulan_ini,
+                    SUM(CASE WHEN tanggal_kunjungan BETWEEN ? AND ? THEN 1 ELSE 0 END) as bulan_kemarin,
+                    SUM(CASE WHEN tanggal_kunjungan BETWEEN ? AND ? THEN 1 ELSE 0 END) as tahun_ini
+                ', [$thisMonthStart, $thisMonthEnd, $lastMonthStart, $lastMonthEnd, $thisYearStart, $thisYearEnd])
+                ->whereBetween('tanggal_kunjungan', [$rangeMin, $rangeMax])
                 ->when($hasFilter, fn($q) => $q->whereIn('cabang_id', $filterCabangIds))
                 ->groupBy('cabang_id')
                 ->get()
                 ->keyBy('cabang_id');
 
             // Pelanggan baru bulan kemarin per cabang (kunjungan pertama ada di bulan kemarin)
-            $firstDayLastMonth = $lastMonth->copy()->startOfMonth()->toDateString();
+            $firstDayLastMonth = $lastMonthStart;
             $pelangganBaruPerCabang = DB::table('pelanggans')
                 ->selectRaw('pelanggans.cabang_id, COUNT(*) as total')
                 ->when($hasFilter, fn($q) => $q->whereIn('pelanggans.cabang_id', $filterCabangIds))
-                ->whereExists(function ($q) use ($lastMonthNumber, $lastMonthYear) {
+                ->whereExists(function ($q) use ($lastMonthStart, $lastMonthEnd) {
                     $q->from('kunjungans')
                       ->whereColumn('kunjungans.pelanggan_id', 'pelanggans.id')
-                      ->whereMonth('tanggal_kunjungan', $lastMonthNumber)
-                      ->whereYear('tanggal_kunjungan', $lastMonthYear);
+                      ->whereBetween('tanggal_kunjungan', [$lastMonthStart, $lastMonthEnd]);
                 })
                 ->whereNotExists(function ($q) use ($firstDayLastMonth) {
                     $q->from('kunjungans')

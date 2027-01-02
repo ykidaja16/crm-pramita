@@ -1274,6 +1274,7 @@ class PelangganImportExportController extends Controller
             }
 
             DB::transaction(function () use (
+                $existingPelanggans,
                 $pid,
                 $nama,
                 $jenisKelamin,
@@ -1304,7 +1305,7 @@ class PelangganImportExportController extends Controller
                 $batchId,
                 &$processedCount
             ) {
-                $pelanggan = Pelanggan::withTrashed()->firstOrNew(['pid' => $pid]);
+                $pelanggan = $existingPelanggans->get($pid) ?? new Pelanggan(['pid' => $pid]);
                 if ($pelanggan->exists && $pelanggan->trashed()) {
                     $pelanggan->restore();
                 }
@@ -1356,6 +1357,10 @@ class PelangganImportExportController extends Controller
                 }
 
                 $pelanggan->save();
+
+                if ($isNewPelanggan) {
+                    $existingPelanggans->put($pid, $pelanggan);
+                }
 
                 if (!empty($batchId) && $isNewPelanggan) {
                     ImportBatchPelangganSnapshot::create([

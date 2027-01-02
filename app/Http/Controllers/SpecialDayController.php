@@ -165,12 +165,16 @@ class SpecialDayController extends Controller
         $refStart = Carbon::parse($tglMulai)->subYear()->format('Y-m-d');
         $refEnd   = Carbon::parse($tglAkhir)->subYear()->format('Y-m-d');
 
+        $latestVisitSub = \Illuminate\Support\Facades\DB::table('kunjungans')
+            ->selectRaw('pelanggan_id, MAX(tanggal_kunjungan) as kunjungans_max_tanggal_kunjungan')
+            ->groupBy('pelanggan_id');
+
         $query = Pelanggan::with(['cabang', 'latestKunjungan.kelompokPelanggan'])
-            ->withMax('kunjungans', 'tanggal_kunjungan')
-            ->whereRaw(
-                '(SELECT DATE(MAX(tanggal_kunjungan)) FROM kunjungans WHERE kunjungans.pelanggan_id = pelanggans.id) BETWEEN ? AND ?',
-                [$refStart, $refEnd]
-            );
+            ->joinSub($latestVisitSub, 'lk', function ($join) {
+                $join->on('lk.pelanggan_id', '=', 'pelanggans.id');
+            })
+            ->select('pelanggans.*', 'lk.kunjungans_max_tanggal_kunjungan')
+            ->whereBetween(\Illuminate\Support\Facades\DB::raw('DATE(lk.kunjungans_max_tanggal_kunjungan)'), [$refStart, $refEnd]);
 
         $this->applyAccessFilter($query, $cabangId, $kelas, $accessibleCabangIds);
         return $query;
@@ -183,16 +187,16 @@ class SpecialDayController extends Controller
     {
         if (!empty($accessibleCabangIds)) {
             if ($cabangId && in_array((int) $cabangId, $accessibleCabangIds)) {
-                $query->where('cabang_id', $cabangId);
+                $query->where('pelanggans.cabang_id', $cabangId);
             } else {
-                $query->whereIn('cabang_id', $accessibleCabangIds);
+                $query->whereIn('pelanggans.cabang_id', $accessibleCabangIds);
             }
         } elseif ($cabangId) {
-            $query->where('cabang_id', $cabangId);
+            $query->where('pelanggans.cabang_id', $cabangId);
         }
 
         if ($kelas) {
-            $query->where('class', $kelas);
+            $query->where('pelanggans.class', $kelas);
         }
     }
 
